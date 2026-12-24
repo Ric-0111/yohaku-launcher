@@ -129,7 +129,7 @@ abstract class Base extends Activity {
             lp.rightMargin = Ui.dp(this, 16);
             r.addView(iv, lp);
         }
-        TextView t = Ui.text(this, label, 17, Ui.FG);
+        TextView t = Ui.text(this, label, 17, Ui.fg(this));
         t.setMinHeight(Ui.dp(this, 36));
         t.setGravity(android.view.Gravity.CENTER_VERTICAL);
         r.addView(t);

@@ -22,7 +22,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /** アプリを選ぶ画面: 表示の3段階(visibility) / 一覧に表示(allowed) / フォルダの中身(folder) */
-public class AppSelectActivity extends Base {
+public class AppSelectActivity extends Base implements Ui.Light {
     private static final String[] STATES = {"表示", "ホームのみ", "非表示"};
 
     private final List<Apps.App> all = new ArrayList<>(), shown = new ArrayList<>();
@@ -68,11 +68,11 @@ public class AppSelectActivity extends Base {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
         int pad = Ui.dp(this, 16);
-        TextView head = Ui.text(this, title, 22, Ui.FG);
+        TextView head = Ui.text(this, title, 22, Ui.L_FG);
         head.setPadding(pad, pad, pad, 0);
         root.addView(head);
         if (help != null) {
-            TextView h = Ui.text(this, help, 13, Ui.SUB);
+            TextView h = Ui.text(this, help, 13, Ui.L_SUB);
             h.setPadding(pad, Ui.dp(this, 4), pad, 0);
             root.addView(h);
         }

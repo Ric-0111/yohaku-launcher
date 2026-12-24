@@ -47,7 +47,7 @@ public class DrawerActivity extends Base {
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         top.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView gear = Ui.text(this, "⚙︎", 24, Ui.SUB);
+        android.widget.ImageView gear = Ui.icon(this, R.drawable.pi_gear, Ui.SUB);
         gear.setContentDescription("設定");
         gear.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
         gear.setOnClickListener(new View.OnClickListener() {
@@ -74,7 +74,7 @@ public class DrawerActivity extends Base {
         AbsListView list;
         if (grid) {
             GridView g = new GridView(this);
-            g.setNumColumns(store.cols());
+            g.setNumColumns(store.cols() > 5 ? 4 : store.cols());
             g.setAdapter(adapter);
             list = g;
         } else {
@@ -157,6 +157,9 @@ public class DrawerActivity extends Base {
                 Store.Item i = new Store.Item();
                 i.key = a.key;
                 i.uid = Store.newUid();
+                int[] span = Ui.iconSpan(DrawerActivity.this);
+                i.w = span[0];
+                i.h = span[1];
                 store.placeFree(i, 0);
                 store.items.add(i);
                 store.save();

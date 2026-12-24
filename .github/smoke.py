@@ -27,6 +27,19 @@ def find(text):
             return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
     return None
 
+def bounds(match):
+    return [list(map(int, re.findall(r"\d+", n.get("bounds")))) for n in nodes() if match(n)]
+
+def clocks():
+    return bounds(lambda n: n.get("content-desc") == "時計")
+
+def seekbars():
+    return bounds(lambda n: (n.get("class") or "").endswith("SeekBar"))
+
+def drag(x1, y1, x2, y2):
+    sh(f"input swipe {x1} {y1} {x2} {y2} 800")
+    time.sleep(2)
+
 def texts():
     return [n.get("text") for n in nodes() if n.get("text")]
 
@@ -140,10 +153,33 @@ def s_home_only():
 
 def s_clock():
     hold((405, 1390)); tap("時計ウィジェットを置く", 4)
-    expect(find("時刻の形"), "clock editor")
-    tap("アナログ"); shot("clock-editor"); tap("保存", 3); shot("clock-analog")
-    hold((540, 560)); tap("時計をカスタマイズ", 3)
-    tap("漢字"); tap("12時間"); shot("clock-kanji-editor"); tap("保存", 3); shot("clock-kanji")
+    expect(find("時刻の形"), "clock panel on home")
+    tap("アナログ"); shot("clock-panel"); tap("保存", 3); shot("clock-analog")
+    hold((540, 560)); tap("カスタマイズ", 3)
+    tap("漢字"); tap("時刻"); tap("12時間"); shot("clock-kanji-panel"); tap("保存", 3); shot("clock-kanji")
+
+def s_resize():
+    before = clocks()[0]
+    hold((540, 560))
+    expect(find("完了"), "resize frame on clock"); shot("resize-frame")
+    l, t, r, b = before
+    cell = (b - t) // 2
+    drag(r - 40, b - 12, r - 40, b - 12 - cell)
+    after = clocks()[0]
+    shot("resize-smaller")
+    expect(after[3] - after[1] < b - t, f"clock got shorter: {before} -> {after}")
+    drag(r - 40, after[3] - 12, r - 40, after[3] - 12 + cell)
+    again = clocks()[0]
+    expect(again[3] - again[1] == b - t, f"clock restored: {before} -> {again}")
+    tap("完了")
+    expect(not find("完了"), "frame closed")
+
+def s_widget_frame():
+    w = bounds(lambda n: "deskclock:id" in (n.get("resource-id") or ""))
+    expect(w, "clock app widget on screen")
+    l, t, r, b = w[0]
+    hold(((l + r) // 2, (t + b) // 2))
+    expect(find("完了"), "resize frame on app widget"); shot("widget-frame")
 
 def s_grid_edit():
     hold((945, 1750)); tap("グリッドとアイコンの大きさを調整", 3); shot("grid-edit")
@@ -157,6 +193,16 @@ def s_grid_edit():
 def s_grid():
     tap("設定", 3); sh("input swipe 540 1900 540 500 300"); time.sleep(2); shot("settings-look")
 
+def s_fine_grid():
+    hold((945, 1750)); tap("グリッドとアイコンの大きさを調整", 3)
+    for n in (0, 1):
+        l, t, r, b = seekbars()[n]
+        drag(l + 40, (t + b) // 2, r - 2, (t + b) // 2)
+    shot("grid-max"); tap("決定", 3); shot("home-fine")
+    tap("設定", 3); expect(find("列 12 × 行 24"), "max grid applied")
+    home(); hold((540, 1900)); tap("アプリを置く"); tap("Contacts", 3); shot("fine-placed")
+    expect(find("Contacts"), "app placed on fine grid")
+
 try:
     sh("settings put system screen_off_timeout 1800000")
     adb("install", "-r", "build/yohaku.apk")
@@ -166,7 +212,9 @@ try:
     for name, fn in [("home", s_home), ("place app", s_place), ("folder", s_folder), ("drag", s_drag),
                      ("drawer", s_drawer), ("hide app", s_hide), ("item menu", s_icon),
                      ("widget", s_widget), ("home only", s_home_only), ("clock", s_clock),
-                     ("grid edit", s_grid_edit), ("PIN", s_settings), ("settings", s_grid)]:
+                     ("resize", s_resize), ("widget frame", s_widget_frame),
+                     ("grid edit", s_grid_edit), ("PIN", s_settings), ("settings", s_grid),
+                     ("fine grid", s_fine_grid)]:
         step(name, fn)
 finally:
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")

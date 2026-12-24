@@ -20,6 +20,9 @@ final class Workspace extends ViewGroup {
         void onDrop(Store.Item item, int x, int y);
         void onSwipe(boolean up);
         void onPageChanged(int page);
+        /** 枠の操作で位置や大きさが変わった */
+        void onResized(Store.Item item);
+        void onResizeDone();
     }
 
     private static final int IDLE = 0, PRESSED = 1, PAGING = 2, LIFTED = 3, DRAGGING = 4, DONE = 5;
@@ -35,6 +38,132 @@ final class Workspace extends ViewGroup {
     private boolean editing;
     private final android.graphics.Paint line = new android.graphics.Paint();
 
+    private Store.Item resizing;
+    private int handle = -1;          // 0:左上 1:右上 2:左下 3:右下 4:全体を移動
+    private int[] start;              // 操作開始時の x, y, w, h
+    private boolean locked;
+
+    /** 枠を出して、角のドラッグで大きさを変えられるようにする。nullで解除。 */
+    void setResizing(Store.Item item) {
+        removeCallbacks(longPress);
+        state = IDLE;
+        resizing = item;
+        handle = -1;
+        invalidate();
+    }
+
+    /** 時計の編集中などは項目の操作を止める */
+    void setLocked(boolean on) {
+        removeCallbacks(longPress);
+        state = IDLE;
+        locked = on;
+    }
+
+    private android.graphics.RectF frameOf(Store.Item i) {
+        float l = i.x * cellW(), t = i.y * cellH();
+        return new android.graphics.RectF(l, t, l + i.w * cellW(), t + i.h * cellH());
+    }
+
+    /** つまみは画面の端で切れないよう内側に寄せる */
+    private float[] corner(android.graphics.RectF f, int n) {
+        float r = Ui.dp(getContext(), 11);
+        float x = (n & 1) == 0 ? f.left : f.right, y = (n & 2) == 0 ? f.top : f.bottom;
+        return new float[]{Math.max(r, Math.min(getWidth() - r, x)), Math.max(r, Math.min(getHeight() - r, y))};
+    }
+
+    private void drawResizeFrame(android.graphics.Canvas c) {
+        android.graphics.RectF f = frameOf(resizing);
+        c.save();
+        c.translate(getScrollX(), 0);
+        line.setStyle(android.graphics.Paint.Style.FILL);
+        line.setColor(0x22FFFFFF);
+        float round = Ui.dp(getContext(), 12);
+        c.drawRoundRect(f, round, round, line);
+        line.setStyle(android.graphics.Paint.Style.STROKE);
+        line.setStrokeWidth(Ui.dp(getContext(), 2));
+        line.setColor(0xFFFFFFFF);
+        line.setShadowLayer(Ui.dp(getContext(), 3), 0, 0, 0xC0000000);
+        c.drawRoundRect(f, round, round, line);
+        line.setStyle(android.graphics.Paint.Style.FILL);
+        for (int n = 0; n < 4; n++) {
+            float[] p = corner(f, n);
+            c.drawCircle(p[0], p[1], Ui.dp(getContext(), 10), line);
+        }
+        line.clearShadowLayer();
+        c.restore();
+    }
+
+    private boolean resizeTouch(MotionEvent e) {
+        float x = e.getX(), y = e.getY();
+        Store.Item i = resizing;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                downX = x;
+                downY = y;
+                start = new int[]{i.x, i.y, i.w, i.h};
+                handle = -1;
+                android.graphics.RectF f = frameOf(i);
+                float best = Ui.dp(getContext(), 32);
+                for (int n = 0; n < 4; n++) {
+                    float[] p = corner(f, n);
+                    float d = (float) Math.hypot(x - p[0], y - p[1]);
+                    if (d < best) {
+                        best = d;
+                        handle = n;
+                    }
+                }
+                if (handle < 0 && f.contains(x, y)) handle = 4;
+                if (handle < 0) listener.onResizeDone();
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (handle < 0) break;
+                int dx = Math.round((x - downX) / cellW()), dy = Math.round((y - downY) / cellH());
+                int l = start[0], t = start[1], r = l + start[2], b = t + start[3];
+                if (handle == 4) {
+                    dx = Math.max(-l, Math.min(store.cols() - r, dx));
+                    dy = Math.max(-t, Math.min(store.rows() - b, dy));
+                    l += dx;
+                    r += dx;
+                    t += dy;
+                    b += dy;
+                } else {
+                    if ((handle & 1) == 0) l = Math.max(0, Math.min(r - 1, l + dx));
+                    else r = Math.max(l + 1, Math.min(store.cols(), r + dx));
+                    if ((handle & 2) == 0) t = Math.max(0, Math.min(b - 1, t + dy));
+                    else b = Math.max(t + 1, Math.min(store.rows(), b + dy));
+                }
+                // 他の項目に重なる大きさにはしない
+                if (store.isFree(i.page, l, t, r - l, b - t, i)
+                        && (l != i.x || t != i.y || r - l != i.w || b - t != i.h)) {
+                    i.x = l;
+                    i.y = t;
+                    i.w = r - l;
+                    i.h = b - t;
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    requestLayout();
+                    invalidate();
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (handle >= 0 && (start[0] != i.x || start[1] != i.y || start[2] != i.w || start[3] != i.h)) {
+                    listener.onResized(i);
+                }
+                handle = -1;
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        if (w > 0 && h > 0) store.p.edit().putInt("wsW", w).putInt("wsH", h).apply();
+    }
+
     /** グリッド調整中はマス目を描き、項目の操作を止める(左右のページ送りだけ可能)。 */
     void setEditing(boolean on) {
         editing = on;
@@ -46,18 +175,19 @@ final class Workspace extends ViewGroup {
     @Override
     protected void dispatchDraw(android.graphics.Canvas c) {
         super.dispatchDraw(c);
+        if (resizing != null) drawResizeFrame(c);
         if (!editing) return;
         line.setStyle(android.graphics.Paint.Style.STROKE);
         line.setStrokeWidth(Ui.dp(getContext(), 1));
-        int gap = Ui.dp(getContext(), 2), left = getScrollX();
+        int gap = Ui.dp(getContext(), 1), left = getScrollX();
         for (int y = 0; y < store.rows(); y++) {
             for (int x = 0; x < store.cols(); x++) {
                 float l = left + x * cellW() + gap, t = y * cellH() + gap;
                 float r = left + (x + 1) * cellW() - gap, b = (y + 1) * cellH() - gap;
                 line.setColor(0x80000000);
-                c.drawRoundRect(l + 2, t + 2, r + 2, b + 2, gap * 4, gap * 4, line);
+                c.drawRoundRect(l + 2, t + 2, r + 2, b + 2, gap * 6, gap * 6, line);
                 line.setColor(0xD0FFFFFF);
-                c.drawRoundRect(l, t, r, b, gap * 4, gap * 4, line);
+                c.drawRoundRect(l, t, r, b, gap * 6, gap * 6, line);
             }
         }
     }
@@ -162,6 +292,8 @@ final class Workspace extends ViewGroup {
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
+        if (resizing != null) return resizeTouch(e);
+        if (locked) return true;
         if (editing) {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = x;
             if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(x - downX) > getWidth() / 5f) {

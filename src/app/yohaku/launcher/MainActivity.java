@@ -42,7 +42,9 @@ public class MainActivity extends Base implements Workspace.Listener {
     private Workspace workspace;
     private TextView dots;
     private FrameLayout frame;
-    private View gridPanel;
+    private View gridPanel, resizeBar;
+    private ClockPanel clockPanel;
+    private Store.Item resizing;
     private Store.Snapshot before;
     private boolean panelOnTop;
     private int built;
@@ -124,6 +126,7 @@ public class MainActivity extends Base implements Workspace.Listener {
     protected void onStop() {
         host.stopListening();
         closeFolder();
+        endResize();
         super.onStop();
     }
 
@@ -151,20 +154,26 @@ public class MainActivity extends Base implements Workspace.Listener {
                 && Intent.ACTION_MAIN.equals(intent.getAction())) {
             closeFolder();
             endGridEdit(false);
+            endClockEdit(false);
+            endResize();
             workspace.showPage(0, true);
         }
     }
 
     @Override
     public void onBackPressed() {
-        // ホームでは戻るを無効にする(グリッド調整中は取り消し)
+        // ホームでは戻るを無効にする(編集中は取り消し・終了)
         endGridEdit(false);
+        endClockEdit(false);
+        endResize();
     }
 
     // ---- グリッド調整 ----
     private void startGridEdit() {
         if (gridPanel != null) return;
         closeFolder();
+        endClockEdit(false);
+        endResize();
         before = store.snapshot();
         workspace.setEditing(true);
         showGridPanel();
@@ -196,10 +205,10 @@ public class MainActivity extends Base implements Workspace.Listener {
         panel.setBackground(Ui.round(this, 0xEE1E1E1D, 20));
         panel.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 12));
         panel.setClickable(true);
-        panel.addView(stepper("列", cols, 3, 8, 1, new Ui.Pick() {
+        panel.addView(stepper("列", cols, 3, 12, 1, new Ui.Pick() {
             @Override public void picked(int v) { applyGrid(v, rows, icon); }
         }));
-        panel.addView(stepper("行", rows, 3, 10, 1, new Ui.Pick() {
+        panel.addView(stepper("行", rows, 3, 24, 1, new Ui.Pick() {
             @Override public void picked(int v) { applyGrid(cols, v, icon); }
         }));
         panel.addView(stepper("アイコン", icon, 28, 88, 4, new Ui.Pick() {
@@ -240,27 +249,37 @@ public class MainActivity extends Base implements Workspace.Listener {
         to.addView(t, lp);
     }
 
-    private View stepper(String name, final int value, final int min, final int max, final int step,
+    private View stepper(String name, final int value, final int min, int max, final int step,
                          final Ui.Pick cb) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        r.addView(Ui.text(this, name, 16, Ui.FG), new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(Ui.text(this, name, 14, Ui.FG), new LinearLayout.LayoutParams(Ui.dp(this, 64), -2));
+        final TextView now = Ui.text(this, String.valueOf(value), 16, Ui.FG);
+        now.setGravity(Gravity.CENTER);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax((max - min) / step);
+        bar.setProgress((value - min) / step);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) {
+                now.setText(String.valueOf(min + p * step));
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { cb.picked(min + b.getProgress() * step); }
+        });
         for (final int dir : new int[]{-1, 1}) {
             TextView b = Ui.chip(this, dir < 0 ? "−" : "+", false);
             b.setContentDescription(name + (dir < 0 ? "を減らす" : "を増やす"));
+            final int limit = max;
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    cb.picked(Math.max(min, Math.min(max, value + dir * step)));
+                    cb.picked(Math.max(min, Math.min(limit, value + dir * step)));
                 }
             });
-            if (dir > 0) {
-                TextView now = Ui.text(this, String.valueOf(value), 18, Ui.FG);
-                now.setGravity(Gravity.CENTER);
-                r.addView(now, new LinearLayout.LayoutParams(Ui.dp(this, 52), -2));
-            }
-            r.addView(b, new LinearLayout.LayoutParams(Ui.dp(this, 52), -2));
+            if (dir > 0) r.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
+            r.addView(b, new LinearLayout.LayoutParams(Ui.dp(this, 40), -2));
         }
+        r.addView(now, new LinearLayout.LayoutParams(Ui.dp(this, 36), -2));
+        r.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
         return r;
     }
 
@@ -271,7 +290,9 @@ public class MainActivity extends Base implements Workspace.Listener {
         workspace.removeAllViews();
         for (Store.Item i : store.items) {
             View v = viewFor(i);
-            if (v != null) workspace.addView(v, new Workspace.Slot(i));
+            if (v == null) continue;
+            v.setTag(i.uid);
+            workspace.addView(v, new Workspace.Slot(i));
         }
         workspace.page = Math.min(workspace.page, store.pages() - 1);
         workspace.requestLayout();
@@ -283,35 +304,40 @@ public class MainActivity extends Base implements Workspace.Listener {
         if (i.type.equals(Store.APP)) {
             Apps.App a = Apps.all(this).get(i.key);
             if (store.isHidden(i.key)) return null;
-            return Ui.cell(this, Apps.icon(this, i.key), a == null ? "(利用不可)" : a.label, true);
+            return cell(i, Apps.icon(this, i.key), a == null ? "(利用不可)" : a.label);
         }
-        if (i.type.equals(Store.FOLDER)) return Ui.cell(this, folderIcon(i), i.label, true);
+        if (i.type.equals(Store.FOLDER)) return cell(i, folderIcon(i), i.label);
         if (i.key.equals("clock")) return new ClockView(this, ClockStyle.parse(i.cfg));
         Drawable d = Apps.hasCustomIcon(this, i.uid) ? Apps.icon(this, i.uid) : glyph(buttonGlyph(i.key));
-        return Ui.cell(this, d, i.label, true);
+        return cell(i, d, i.label);
     }
 
-    private static String buttonGlyph(String action) {
+    private View cell(Store.Item i, Drawable icon, String label) {
+        int[] size = Ui.cellSize(this);
+        return Ui.cell(this, icon, label, true, size[0] * i.w, size[1] * i.h);
+    }
+
+    private static int buttonGlyph(String action) {
         switch (action) {
-            case "drawer": return "≡";
-            case "settings": return "⚙︎";
-            case "phone": return "✆";
-            case "camera": return "◉";
-            case "notifications": return "▽";
-            default: return "◷";
+            case "drawer": return R.drawable.pi_menu;
+            case "settings": return R.drawable.pi_gear;
+            case "phone": return R.drawable.pi_phone;
+            case "camera": return R.drawable.pi_camera;
+            case "notifications": return R.drawable.pi_bell;
+            default: return R.drawable.pi_clock;
         }
     }
 
-    private Drawable glyph(String s) {
+    private Drawable glyph(int res) {
         Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0x99505050);
         c.drawCircle(96, 96, 90, p);
-        p.setColor(Ui.FG);
-        p.setTextSize(96);
-        p.setTextAlign(Paint.Align.CENTER);
-        c.drawText(s, 96, 96 - (p.ascent() + p.descent()) / 2, p);
+        Drawable d = getDrawable(res).mutate();
+        d.setTint(Ui.FG);
+        d.setBounds(48, 48, 144, 144);
+        d.draw(c);
         return new BitmapDrawable(getResources(), b);
     }
 
@@ -439,8 +465,9 @@ public class MainActivity extends Base implements Workspace.Listener {
     public void onDrop(Store.Item item, int x, int y) {
         int page = workspace.page;
         Store.Item other = null;
+        int cx = x + item.w / 2, cy = y + item.h / 2;
         for (Store.Item i : store.items) {
-            if (i != item && i.page == page && x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h) other = i;
+            if (i != item && i.page == page && cx >= i.x && cx < i.x + i.w && cy >= i.y && cy < i.y + i.h) other = i;
         }
         if (other != null && item.type.equals(Store.APP) && other.type.equals(Store.FOLDER)) {
             if (!other.children.contains(item.key)) other.children.add(item.key);
@@ -450,6 +477,8 @@ public class MainActivity extends Base implements Workspace.Listener {
             f.page = page;
             f.x = other.x;
             f.y = other.y;
+            f.w = other.w;
+            f.h = other.h;
             f.children.add(other.key);
             if (!other.key.equals(item.key)) f.children.add(item.key);
             store.items.remove(item);
@@ -484,6 +513,12 @@ public class MainActivity extends Base implements Workspace.Listener {
     /** 長押しした場所が空いていればそこへ、だめなら空きを探して置く */
     private void place(Store.Item i, int x, int y) {
         int page = workspace.page;
+        // アイコンの項目は、細かいグリッドでもアイコンが入るマス数にする
+        if (!i.type.equals(Store.WIDGET) && !i.key.equals("clock")) {
+            int[] span = Ui.iconSpan(this);
+            i.w = span[0];
+            i.h = span[1];
+        }
         x = Math.max(0, Math.min(x, store.cols() - i.w));
         y = Math.max(0, Math.min(y, store.rows() - i.h));
         if (store.isFree(page, x, y, i.w, i.h, i)) {
@@ -523,7 +558,7 @@ public class MainActivity extends Base implements Workspace.Listener {
                     @Override public void run() {
                         Store.Item i = newItem(Store.BUTTON, "clock", "時計");
                         i.w = store.cols();
-                        i.h = Math.min(2, store.rows());
+                        i.h = Math.max(1, store.rows() / 3);
                         place(i, x, y);
                         editClock(i);
                     }
@@ -579,7 +614,17 @@ public class MainActivity extends Base implements Workspace.Listener {
     }
 
     @Override
-    public void onItemMenu(final Store.Item i) {
+    public void onItemMenu(Store.Item i) {
+        // ウィジェットと時計は、長押しするとそのまま大きさを変える枠を出す
+        if (i.type.equals(Store.WIDGET) || isClock(i)) startResize(i);
+        else showMenu(i);
+    }
+
+    private static boolean isClock(Store.Item i) {
+        return i.type.equals(Store.BUTTON) && i.key.equals("clock");
+    }
+
+    private void showMenu(final Store.Item i) {
         Apps.App a = i.type.equals(Store.APP) ? Apps.all(this).get(i.key) : null;
         String title = a != null ? a.label : i.type.equals(Store.WIDGET) ? "ウィジェット" : i.label;
         Ui.Menu m = new Ui.Menu(this, title);
@@ -588,7 +633,7 @@ public class MainActivity extends Base implements Workspace.Listener {
                 @Override public void run() { editFolder(i); }
             });
         }
-        boolean clock = i.type.equals(Store.BUTTON) && i.key.equals("clock");
+        boolean clock = isClock(i);
         if (clock) {
             m.add("時計をカスタマイズ", new Runnable() {
                 @Override public void run() { editClock(i); }
@@ -609,10 +654,11 @@ public class MainActivity extends Base implements Workspace.Listener {
             });
         }
         m.add("大きさを変更", new Runnable() {
-            @Override public void run() { resize(i); }
+            @Override public void run() { startResize(i); }
         });
         m.add("ホームから外す", new Runnable() {
             @Override public void run() {
+                endResize();
                 if (i.widgetId >= 0) host.deleteAppWidgetId(i.widgetId);
                 store.items.remove(i);
                 store.save();
@@ -623,36 +669,88 @@ public class MainActivity extends Base implements Workspace.Listener {
         m.show();
     }
 
-    private void resize(final Store.Item i) {
-        Ui.Menu m = new Ui.Menu(this, "大きさ (今: 横" + i.w + " × 縦" + i.h + ")");
-        int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        String[] names = {"横に広げる", "横を縮める", "縦に広げる", "縦を縮める"};
-        for (int n = 0; n < steps.length; n++) {
-            final int w = i.w + steps[n][0], h = i.h + steps[n][1];
-            if (w < 1 || h < 1 || w > store.cols() || h > store.rows()) continue;
-            m.add(names[n], new Runnable() {
-                @Override public void run() {
-                    // 右端・下端にある場合は左や上へずらして広げる
-                    int x = Math.min(i.x, store.cols() - w), y = Math.min(i.y, store.rows() - h);
-                    if (store.isFree(i.page, x, y, w, h, i)) {
-                        i.x = x;
-                        i.y = y;
-                        i.w = w;
-                        i.h = h;
-                        store.save();
-                        refresh();
-                        resize(i);
-                    } else {
-                        Toast.makeText(MainActivity.this, "隣が空いていません", Toast.LENGTH_SHORT).show();
-                    }
-                }
+    private void startResize(final Store.Item i) {
+        endResize();
+        resizing = i;
+        workspace.setResizing(i);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER);
+        bar.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        bar.setBackground(Ui.round(this, 0xEE1E1E1D, 28));
+        if (isClock(i)) {
+            button(bar, "カスタマイズ", false, new Runnable() {
+                @Override public void run() { editClock(i); }
             });
         }
-        m.show();
+        button(bar, "メニュー", false, new Runnable() {
+            @Override public void run() { showMenu(i); }
+        });
+        button(bar, "完了", true, new Runnable() {
+            @Override public void run() { endResize(); }
+        });
+        // 枠が画面の下寄りにあるときは、操作バーを上に出す
+        boolean top = i.y + i.h > store.rows() * 3 / 4;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(0, Ui.dp(this, 40), 0, Ui.dp(this, 48));
+        resizeBar = bar;
+        frame.addView(bar, lp);
     }
 
-    private void editClock(Store.Item i) {
-        startActivity(new Intent(this, ClockEditActivity.class).putExtra("uid", i.uid));
+    private void endResize() {
+        if (resizing == null) return;
+        resizing = null;
+        workspace.setResizing(null);
+        frame.removeView(resizeBar);
+        resizeBar = null;
+    }
+
+    @Override
+    public void onResized(Store.Item i) {
+        store.save();
+        refresh();
+        startResize(i);
+    }
+
+    @Override
+    public void onResizeDone() { endResize(); }
+
+    // ---- 時計の編集 ----
+    private void editClock(final Store.Item i) {
+        endResize();
+        endClockEdit(false);
+        workspace.setLocked(true);
+        clockPanel = new ClockPanel(new Ui.LightContext(this), i, new ClockPanel.Host() {
+            @Override public void preview() {
+                View v = workspace.findViewWithTag(i.uid);
+                if (v instanceof ClockView) ((ClockView) v).setStyle(ClockStyle.parse(i.cfg));
+            }
+            @Override public void done(boolean keep) { endClockEdit(keep); }
+        });
+        // 時計が隠れない側にパネルを出す
+        placeClockPanel(i.y * 2 + i.h > store.rows());
+    }
+
+    private void placeClockPanel(boolean onTop) {
+        frame.removeView(clockPanel);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1,
+                getResources().getDisplayMetrics().heightPixels * 46 / 100, onTop ? Gravity.TOP : Gravity.BOTTOM);
+        int m = Ui.dp(this, 8);
+        lp.setMargins(m, Ui.dp(this, 32), m, Ui.dp(this, 40));
+        final boolean next = !onTop;
+        clockPanel.setOnMove(new Runnable() {
+            @Override public void run() { placeClockPanel(next); }
+        });
+        frame.addView(clockPanel, lp);
+    }
+
+    private void endClockEdit(boolean keep) {
+        if (clockPanel == null) return;
+        clockPanel.finish(keep);
+        frame.removeView(clockPanel);
+        clockPanel = null;
+        workspace.setLocked(false);
+        refresh();
     }
 
     // ---- フォルダ ----
@@ -799,9 +897,8 @@ public class MainActivity extends Base implements Workspace.Listener {
             host.deleteAppWidgetId(id);
             return;
         }
-        int cw = Math.max(1, getResources().getDisplayMetrics().widthPixels / store.cols());
-        int ch = Math.max(1, (workspace.getHeight() > 0 ? workspace.getHeight()
-                : getResources().getDisplayMetrics().heightPixels) / store.rows());
+        int[] size = Ui.cellSize(this);
+        int cw = size[0], ch = size[1];
         Store.Item i = newItem(Store.WIDGET, "", "");
         i.widgetId = id;
         i.w = Math.max(1, Math.min(store.cols(), (info.minWidth + cw - 1) / cw));

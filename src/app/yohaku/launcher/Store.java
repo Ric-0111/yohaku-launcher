@@ -297,6 +297,15 @@ final class Store {
 
     /** グリッド数の変更。はみ出した項目や重なる項目は空きへ移す。 */
     void setGrid(int cols, int rows) {
+        // 見た目の位置がなるべく変わらないよう、マスの境界を新しいグリッドへ換算する
+        int oldCols = cols(), oldRows = rows();
+        for (Item i : items) {
+            int right = (i.x + i.w) * cols / oldCols, bottom = (i.y + i.h) * rows / oldRows;
+            i.x = i.x * cols / oldCols;
+            i.y = i.y * rows / oldRows;
+            i.w = Math.max(1, right - i.x);
+            i.h = Math.max(1, bottom - i.y);
+        }
         put("cols", cols);
         put("rows", rows);
         List<Item> all = new ArrayList<>(items);

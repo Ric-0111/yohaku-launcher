@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.yohaku.launcher"
-    android:versionCode="2"
-    android:versionName="1.1.0">
+    android:versionCode="3"
+    android:versionName="1.2.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
@@ -49,9 +49,11 @@
         <activity android:name=".DrawerActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AppSelectActivity" android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
-        <activity android:name=".ClockEditActivity" android:exported="false" />
-        <activity android:name=".IconPickerActivity" android:exported="false" />
+            android:screenOrientation="portrait"
+            android:theme="@style/SettingsTheme" />
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:theme="@style/SettingsTheme" />
+        <activity android:name=".IconPickerActivity" android:exported="false"
+            android:theme="@style/SettingsTheme" />
     </application>
 </manifest>

@@ -19,7 +19,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /** アイコンを選ぶ画面: プリセット(絵柄 × 色 × 形) か、端末の画像 */
-public class IconPickerActivity extends Base {
+public class IconPickerActivity extends Base implements Ui.Light {
     private static final int REQ_IMAGE = 100;
     /** 背景色, 線の色 */
     private static final int[][] THEMES = {
@@ -45,7 +45,7 @@ public class IconPickerActivity extends Base {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
         int pad = Ui.dp(this, 16);
-        TextView head = Ui.text(this, "アイコンを選ぶ", 22, Ui.FG);
+        TextView head = Ui.text(this, "アイコンを選ぶ", 22, Ui.L_FG);
         head.setPadding(pad, pad, pad, pad / 2);
         root.addView(head);
 
@@ -86,8 +86,9 @@ public class IconPickerActivity extends Base {
                 ImageView image = new ImageView(IconPickerActivity.this);
                 image.setImageDrawable(new BitmapDrawable(getResources(), render(n, 128)));
                 int size = Ui.dp(IconPickerActivity.this, 52);
+                if (shape == 3) image.setBackground(Ui.round(IconPickerActivity.this, 0xFF55554F, 14));
                 cell.addView(image, new LinearLayout.LayoutParams(size, size));
-                TextView name = Ui.text(IconPickerActivity.this, (String) PresetIcons.ALL[n][1], 11, Ui.SUB);
+                TextView name = Ui.text(IconPickerActivity.this, (String) PresetIcons.ALL[n][1], 11, Ui.L_SUB);
                 name.setGravity(Gravity.CENTER);
                 name.setSingleLine(true);
                 cell.addView(name);
@@ -155,10 +156,9 @@ public class IconPickerActivity extends Base {
         themes.removeAllViews();
         for (int n = 0; n < THEMES.length; n++) {
             final int index = n;
-            TextView t = Ui.text(this, "●", 14, THEMES[n][1]);
-            t.setGravity(Gravity.CENTER);
+            View t = new View(this);
             android.graphics.drawable.GradientDrawable g = Ui.round(this, THEMES[n][0], 20);
-            g.setStroke(Ui.dp(this, n == theme ? 4 : 1), n == theme ? Ui.ACCENT : 0x80FFFFFF);
+            g.setStroke(Ui.dp(this, n == theme ? 4 : 1), n == theme ? Ui.ACCENT : 0x30000000);
             t.setBackground(g);
             t.setContentDescription("色 " + (n + 1));
             t.setOnClickListener(new View.OnClickListener() {

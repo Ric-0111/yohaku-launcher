@@ -22,6 +22,46 @@ import java.util.List;
 final class Ui {
     static final int FG = 0xFFF1EDE3, SUB = 0xFF9A968D, BG = 0xFF121212;
 
+    /** 白い画面(設定まわり)で使う色。このしるしを持つContextなら白基調で描く。 */
+    interface Light {}
+
+    static final int L_FG = 0xFF161616, L_SUB = 0xFF8C8C87, L_FILL = 0xFFF5F5F3, L_CHIP = 0xFFECECE9;
+
+    static final class LightContext extends android.view.ContextThemeWrapper implements Light {
+        LightContext(Context base) { super(base, R.style.SettingsTheme); }
+    }
+
+    static boolean light(Context c) { return c instanceof Light; }
+    static int fg(Context c) { return light(c) ? L_FG : FG; }
+    static int sub(Context c) { return light(c) ? L_SUB : SUB; }
+
+    /** 1色で塗った線のアイコン */
+    static android.widget.ImageView icon(Context c, int res, int color) {
+        ImageView v = new ImageView(c);
+        android.graphics.drawable.Drawable d = c.getDrawable(res).mutate();
+        d.setTint(color);
+        v.setImageDrawable(d);
+        return v;
+    }
+
+    /** ホームの項目が占めるマス数。アイコンが入る大きさにする。戻り値は {横, 縦}。 */
+    static int[] iconSpan(Context c) {
+        Store s = Store.get(c);
+        int[] cell = cellSize(c);
+        int needW = dp(c, s.iconSize() + 4);
+        int needH = dp(c, s.iconSize() + (s.flag("labels", true) ? 20 : 4));
+        return new int[]{Math.max(1, Math.min(s.cols(), (needW + cell[0] - 1) / cell[0])),
+                Math.max(1, Math.min(s.rows(), (needH + cell[1] - 1) / cell[1]))};
+    }
+
+    /** ホームの1マスの大きさ(px) */
+    static int[] cellSize(Context c) {
+        Store s = Store.get(c);
+        android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+        int w = s.p.getInt("wsW", m.widthPixels), h = s.p.getInt("wsH", m.heightPixels - dp(c, 90));
+        return new int[]{Math.max(1, w / s.cols()), Math.max(1, h / s.rows())};
+    }
+
     static int dp(Context c, int v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -45,10 +85,11 @@ final class Ui {
 
     /** 押すと選べる丸い札 */
     static TextView chip(Context c, String s, boolean selected) {
-        TextView t = text(c, s, 14, selected ? BG : FG);
+        boolean light = light(c);
+        TextView t = text(c, s, 14, selected ? (light ? 0xFFFFFFFF : BG) : fg(c));
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9));
-        t.setBackground(round(c, selected ? FG : LINE, 20));
+        t.setBackground(round(c, selected ? fg(c) : light ? L_CHIP : LINE, 20));
         t.setContentDescription(selected ? s + " 選択中" : s);
         return t;
     }
@@ -76,6 +117,12 @@ final class Ui {
 
     /** アイコン + 名前 の1マス */
     static LinearLayout cell(Context c, android.graphics.drawable.Drawable icon, String label, boolean shadow) {
+        return cell(c, icon, label, shadow, 0, 0);
+    }
+
+    /** maxW, maxH は枠の大きさ(px)。0なら制限なし。 */
+    static LinearLayout cell(Context c, android.graphics.drawable.Drawable icon, String label, boolean shadow,
+                             int maxW, int maxH) {
         Store s = Store.get(c);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -85,10 +132,12 @@ final class Ui {
             ImageView iv = new ImageView(c);
             iv.setImageDrawable(icon);
             int size = dp(c, s.iconSize());
+            if (maxW > 0) size = Math.min(size, maxW - dp(c, 4));
+            if (maxH > 0) size = Math.min(size, maxH - dp(c, showLabel(c, s, maxH) ? 20 : 4));
             box.addView(iv, new LinearLayout.LayoutParams(size, size));
         }
-        if (textOnly || icon == null || s.flag("labels", true)) {
-            TextView t = text(c, label, textOnly ? 15 : 11, FG);
+        if (textOnly || icon == null || showLabel(c, s, maxH)) {
+            TextView t = text(c, label, textOnly ? 15 : 11, shadow ? FG : fg(c));
             t.setGravity(Gravity.CENTER);
             t.setMaxLines(textOnly ? 2 : 1);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -97,6 +146,10 @@ final class Ui {
             box.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
         return box;
+    }
+
+    private static boolean showLabel(Context c, Store s, int maxH) {
+        return s.flag("labels", true) && (maxH <= 0 || maxH >= dp(c, 46));
     }
 
     /** 見出し付きの選択メニュー */
