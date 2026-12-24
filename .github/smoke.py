@@ -133,20 +133,20 @@ def s_home_only():
     tap("保存", 3); home()
     tap("アプリ", 3)
     expect(find("検索") and not find("Camera"), "home-only app absent from drawer")
-    home(); hold(EMPTY); tap("アプリを置く")
+    home(); hold((135, 1390)); tap("アプリを置く")
     expect(find("Camera"), "home-only app still placeable")
     tap("Camera", 3)
     expect(find("Camera"), "home-only app on home")
 
 def s_clock():
-    hold(EMPTY); tap("時計ウィジェットを置く", 4)
+    hold((405, 1390)); tap("時計ウィジェットを置く", 4)
     expect(find("時刻の形"), "clock editor")
     tap("アナログ"); shot("clock-editor"); tap("保存", 3); shot("clock-analog")
     hold((540, 560)); tap("時計をカスタマイズ", 3)
     tap("漢字"); tap("12時間"); shot("clock-kanji-editor"); tap("保存", 3); shot("clock-kanji")
 
 def s_grid_edit():
-    hold(EMPTY); tap("グリッドとアイコンの大きさを調整", 3); shot("grid-edit")
+    hold((945, 1750)); tap("グリッドとアイコンの大きさを調整", 3); shot("grid-edit")
     tap("列を増やす"); tap("行を増やす"); shot("grid-5x7")
     tap("取り消し", 3)
     tap("設定", 3); expect(find("列 4 × 行 6"), "cancel restores grid")
