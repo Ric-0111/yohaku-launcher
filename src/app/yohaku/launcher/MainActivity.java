@@ -29,7 +29,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
@@ -43,6 +42,9 @@ public class MainActivity extends Base implements Workspace.Listener {
     private TextView dots;
     private FrameLayout frame;
     private View gridPanel, resizeBar;
+    private TextView removeZone;
+    private boolean overRemove;
+    private AppPopup popup;
     private ClockPanel clockPanel;
     private Store.Item resizing;
     private Store.Snapshot before;
@@ -125,6 +127,7 @@ public class MainActivity extends Base implements Workspace.Listener {
     @Override
     protected void onStop() {
         host.stopListening();
+        closePopup();
         closeFolder();
         endResize();
         super.onStop();
@@ -152,6 +155,7 @@ public class MainActivity extends Base implements Workspace.Listener {
         // ホーム画面でホームボタンを押したら最初のページへ
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())) {
+            closePopup();
             closeFolder();
             endGridEdit(false);
             endClockEdit(false);
@@ -417,7 +421,7 @@ public class MainActivity extends Base implements Workspace.Listener {
     private void press(String action) {
         switch (action) {
             case "drawer": openDrawer(); break;
-            case "settings": startActivity(new Intent(this, SettingsActivity.class)); break;
+            case "settings": openSettings(); break;
             case "clock": start(new Intent(AlarmClock.ACTION_SHOW_ALARMS)); break;
             case "phone": start(new Intent(Intent.ACTION_DIAL)); break;
             case "camera": start(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); break;
@@ -615,6 +619,11 @@ public class MainActivity extends Base implements Workspace.Listener {
 
     @Override
     public void onItemMenu(Store.Item i) {
+        // アプリは持ち上げた時に吹き出しを出してある
+        if (i.type.equals(Store.APP)) {
+            if (popup != null) popup.settle();
+            return;
+        }
         // ウィジェットと時計は、長押しするとそのまま大きさを変える枠を出す
         if (i.type.equals(Store.WIDGET) || isClock(i)) startResize(i);
         else showMenu(i);
@@ -625,8 +634,7 @@ public class MainActivity extends Base implements Workspace.Listener {
     }
 
     private void showMenu(final Store.Item i) {
-        Apps.App a = i.type.equals(Store.APP) ? Apps.all(this).get(i.key) : null;
-        String title = a != null ? a.label : i.type.equals(Store.WIDGET) ? "ウィジェット" : i.label;
+        String title = i.type.equals(Store.WIDGET) ? "ウィジェット" : i.label;
         Ui.Menu m = new Ui.Menu(this, title);
         if (i.type.equals(Store.FOLDER)) {
             m.add("中に入れるアプリを選ぶ", new Runnable() {
@@ -657,17 +665,73 @@ public class MainActivity extends Base implements Workspace.Listener {
             @Override public void run() { startResize(i); }
         });
         m.add("ホームから外す", new Runnable() {
-            @Override public void run() {
-                endResize();
-                if (i.widgetId >= 0) host.deleteAppWidgetId(i.widgetId);
-                store.items.remove(i);
-                store.save();
-                refresh();
-            }
+            @Override public void run() { onRemove(i); }
         });
-        if (a != null) addAppActions(m, i.key, a.label);
         m.show();
     }
+
+    @Override
+    public void onRemove(Store.Item i) {
+        endResize();
+        if (i.widgetId >= 0) host.deleteAppWidgetId(i.widgetId);
+        store.items.remove(i);
+        store.save();
+        refresh();
+    }
+
+    // ---- 長押しの吹き出しとドラッグ ----
+    @Override
+    public void onLift(Store.Item i, View view) {
+        closePopup();
+        if (i.type.equals(Store.APP) && Apps.all(this).containsKey(i.key)) popup = new AppPopup(this, view, i.key);
+    }
+
+    private void closePopup() {
+        if (popup != null) popup.dismiss();
+        popup = null;
+    }
+
+    @Override
+    public void onDragStart(Store.Item i) {
+        closePopup();
+        showRemoveZone();
+    }
+
+    private void showRemoveZone() {
+        hideRemoveZone();
+        removeZone = Ui.text(this, "ホームから外す", 14, Ui.FG);
+        removeZone.setGravity(Gravity.CENTER);
+        removeZone.setPadding(Ui.dp(this, 28), Ui.dp(this, 14), Ui.dp(this, 28), Ui.dp(this, 14));
+        removeZone.setBackground(Ui.round(this, 0xEE1E1E1D, 28));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = Ui.dp(this, 4);
+        frame.addView(removeZone, lp);
+        overRemove = false;
+    }
+
+    private void hideRemoveZone() {
+        if (removeZone != null) frame.removeView(removeZone);
+        removeZone = null;
+    }
+
+    @Override
+    public boolean onDragMove(float rawX, float rawY) {
+        if (removeZone == null || removeZone.getWidth() == 0) return false;
+        int[] at = new int[2];
+        removeZone.getLocationOnScreen(at);
+        // 下側は広げない(一番上の段に置く操作とぶつからないように)
+        int slack = Ui.dp(this, 16);
+        boolean over = rawX >= at[0] - slack && rawX <= at[0] + removeZone.getWidth() + slack
+                && rawY <= at[1] + removeZone.getHeight();
+        if (over != overRemove) {
+            overRemove = over;
+            removeZone.setBackground(Ui.round(this, over ? Ui.ACCENT : 0xEE1E1E1D, 28));
+        }
+        return over;
+    }
+
+    @Override
+    public void onDragEnd() { hideRemoveZone(); }
 
     private void startResize(final Store.Item i) {
         endResize();
@@ -766,13 +830,29 @@ public class MainActivity extends Base implements Workspace.Listener {
 
     private void openFolder(final Store.Item f) {
         closeFolder();
-        GridLayout grid = new GridLayout(this);
+        final FolderGrid grid = new FolderGrid(this, new FolderGrid.Listener() {
+            @Override public void press(View cell) {
+                closePopup();
+                popup = new AppPopup(MainActivity.this, cell, (String) cell.getTag());
+            }
+            @Override public void start() { closePopup(); }
+            @Override public void end(View cell, boolean moved, float rawX, float rawY) {
+                if (!moved) {
+                    if (popup != null) popup.settle();
+                    return;
+                }
+                FolderGrid g = (FolderGrid) cell.getParent();
+                if (outsideFolder(rawX, rawY)) takeOut(f, (String) cell.getTag(), rawX, rawY);
+                else reorder(f, g);
+            }
+        });
         grid.setColumnCount(4);
         int cellW = (getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 64)) / 4;
         for (final String key : f.children) {
             final Apps.App a = Apps.all(this).get(key);
             if (a == null || store.isHidden(key)) continue;
             LinearLayout cell = Ui.cell(this, Apps.icon(this, key), a.label, false);
+            cell.setTag(key);
             cell.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
             cell.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -780,14 +860,7 @@ public class MainActivity extends Base implements Workspace.Listener {
                     Apps.launch(MainActivity.this, key);
                 }
             });
-            cell.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override public boolean onLongClick(View v) {
-                    closeFolder();
-                    folderItemMenu(f, key, a.label);
-                    return true;
-                }
-            });
-            grid.addView(cell, new FrameLayout.LayoutParams(cellW, -2));
+            grid.add(cell, new GridLayout.LayoutParams(new FrameLayout.LayoutParams(cellW, -2)));
         }
         ScrollView scroll = new ScrollView(this);
         scroll.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
@@ -799,39 +872,34 @@ public class MainActivity extends Base implements Workspace.Listener {
         folderDialog = b.show();
     }
 
-    private void folderItemMenu(final Store.Item f, final String key, String label) {
-        final int at = f.children.indexOf(key);
-        Ui.Menu m = new Ui.Menu(this, label);
-        m.add("前へ移動", new Runnable() {
-            @Override public void run() { move(f, at, at - 1); }
-        });
-        m.add("後ろへ移動", new Runnable() {
-            @Override public void run() { move(f, at, at + 1); }
-        });
-        m.add("フォルダから出してホームに置く", new Runnable() {
-            @Override public void run() {
-                f.children.remove(key);
-                place(newItem(Store.APP, key, ""), f.x, f.y);
-            }
-        });
-        m.add("フォルダから外す", new Runnable() {
-            @Override public void run() {
-                f.children.remove(key);
-                store.save();
-                refresh();
-            }
-        });
-        addAppActions(m, key, label);
-        m.show();
+    private boolean outsideFolder(float rawX, float rawY) {
+        if (folderDialog == null) return false;
+        View box = folderDialog.getWindow().getDecorView();
+        int[] at = new int[2];
+        box.getLocationOnScreen(at);
+        int edge = Ui.dp(this, 16);
+        return rawX < at[0] + edge || rawX > at[0] + box.getWidth() - edge
+                || rawY < at[1] + edge || rawY > at[1] + box.getHeight() - edge;
     }
 
-    private void move(Store.Item f, int from, int to) {
-        if (from >= 0 && to >= 0 && to < f.children.size()) {
-            Collections.swap(f.children, from, to);
-            store.save();
-            refresh();
+    /** フォルダの外へ引き出したアプリは、指を離した場所に置く */
+    private void takeOut(Store.Item f, String key, float rawX, float rawY) {
+        closeFolder();
+        f.children.remove(key);
+        int[] cell = workspace.cellAt(rawX, rawY);
+        place(newItem(Store.APP, key, ""), cell[0], cell[1]);
+    }
+
+    /** 表示していないアプリの位置は変えずに、見えている順番を保存する */
+    private void reorder(Store.Item f, FolderGrid grid) {
+        List<String> shown = new ArrayList<>();
+        for (int n = 0; n < grid.getChildCount(); n++) shown.add((String) grid.getChildAt(n).getTag());
+        int next = 0;
+        for (int n = 0; n < f.children.size(); n++) {
+            if (shown.contains(f.children.get(n))) f.children.set(n, shown.get(next++));
         }
-        openFolder(f);
+        store.save();
+        refresh();
     }
 
     // ---- ウィジェット ----

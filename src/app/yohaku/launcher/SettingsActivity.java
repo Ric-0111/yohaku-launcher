@@ -45,11 +45,9 @@ public class SettingsActivity extends Base implements Ui.Light {
         link(R.drawable.ui_eye, "アプリの表示・非表示",
                 "ホームのみ " + store.homeOnly().size() + "件 ・ 非表示 " + store.hidden().size() + "件",
                 new Runnable() {
-                    @Override public void run() { guarded(new Runnable() {
-                        @Override public void run() { select("visibility"); }
-                    }); }
+                    @Override public void run() { select("visibility"); }
                 });
-        link(R.drawable.pi_lock, "PINロック", store.hasPin() ? "設定済み: 表示の設定を守っています"
+        link(R.drawable.pi_lock, "PINロック", store.hasPin() ? "設定済み: 設定を開くときに入力します"
                 : "未設定: 誰でも非表示を解除できます", new Runnable() {
             @Override public void run() { pinMenu(); }
         });
@@ -72,21 +70,19 @@ public class SettingsActivity extends Base implements Ui.Light {
         slider(R.drawable.pi_moon, "壁紙を暗くする", store.p.getInt("dim", 0), 0, 100, "%", new Value() {
             @Override public void set(int v) { store.put("dim", v); }
         });
-        toggle(R.drawable.ui_tag, "アイコンの下に名前", null, "labels", true, false);
-        toggle(R.drawable.ui_type, "文字だけ表示", "アイコンを出さない", "textOnly", false, false);
-        toggle(R.drawable.ui_contrast, "アイコンを白黒に", "目を引く色をなくす", "gray", false, false);
-        toggle(R.drawable.ui_screen, "ステータスバーを隠す", null, "hideStatus", false, false);
-        toggle(R.drawable.pi_bell, "下スワイプで通知を開く", null, "swipeNotify", true, false);
+        toggle(R.drawable.ui_tag, "アイコンの下に名前", null, "labels", true);
+        toggle(R.drawable.ui_type, "文字だけ表示", "アイコンを出さない", "textOnly", false);
+        toggle(R.drawable.ui_contrast, "アイコンを白黒に", "目を引く色をなくす", "gray", false);
+        toggle(R.drawable.ui_screen, "ステータスバーを隠す", null, "hideStatus", false);
+        toggle(R.drawable.pi_bell, "下スワイプで通知を開く", null, "swipeNotify", true);
 
         section("アプリ一覧");
-        toggle(R.drawable.pi_list, "アプリ一覧を使う", "オフ: ホームに置いたアプリだけ使える", "drawer", true, true);
+        toggle(R.drawable.pi_list, "アプリ一覧を使う", "オフ: ホームに置いたアプリだけ使える", "drawer", true);
         if (store.flag("drawer", true)) {
-            toggle(R.drawable.pi_check, "選んだアプリだけ表示", "新しく入れたアプリは出ない", "allowMode", false, true);
+            toggle(R.drawable.pi_check, "選んだアプリだけ表示", "新しく入れたアプリは出ない", "allowMode", false);
             if (store.allowMode()) {
                 link(R.drawable.pi_pencil, "表示するアプリを選ぶ", store.allowed().size() + "件を選択中", new Runnable() {
-                    @Override public void run() { guarded(new Runnable() {
-                        @Override public void run() { select("allowed"); }
-                    }); }
+                    @Override public void run() { select("allowed"); }
                 });
             }
             row(R.drawable.pi_menu, "表示の形", null, Ui.choices(this, new String[]{"リスト", "アイコン"},
@@ -101,8 +97,8 @@ public class SettingsActivity extends Base implements Ui.Light {
                     startActivity(new Intent(SettingsActivity.this, DrawerActivity.class).putExtra("sort", true));
                 }
             });
-            toggle(R.drawable.ui_keyboard, "開いたらキーボードを出す", null, "keyboard", false, false);
-            toggle(R.drawable.pi_bolt, "検索結果が1件なら起動", null, "autoOpen", false, false);
+            toggle(R.drawable.ui_keyboard, "開いたらキーボードを出す", null, "keyboard", false);
+            toggle(R.drawable.pi_bolt, "検索結果が1件なら起動", null, "autoOpen", false);
         }
 
         section("その他");
@@ -113,9 +109,12 @@ public class SettingsActivity extends Base implements Ui.Light {
 
         section("使い方");
         TextView help = Ui.text(this, "・ホームの空いた場所を長押し: 追加\n"
-                + "・アプリを長押しして離す: メニュー\n"
+                + "・アプリを長押し: アイコン変更・アンインストール\n"
+                + "・そのまま動かす: 並び替え(一覧とフォルダ内も)\n"
+                + "・ホームから外す: 動かして上の「ホームから外す」へ\n"
+                + "・フォルダから出す: 枠の外まで引き出す\n"
                 + "・ウィジェットや時計を長押しして離す: 枠の角を引いて大きさを変更\n"
-                + "・項目を長押しして動かす: 移動(アプリ同士を重ねるとフォルダ)\n"
+                + "・ホームの項目を長押しして動かす: 移動(アプリ同士を重ねるとフォルダ)\n"
                 + "・上にスワイプ: アプリ一覧\n\n"
                 + "非表示はこのランチャー内の機能です。Androidの設定画面、通知、最近使ったアプリ、"
                 + "ストアからは引き続き見えます。", 13, Ui.L_SUB);
@@ -210,7 +209,7 @@ public class SettingsActivity extends Base implements Ui.Light {
         });
     }
 
-    private void toggle(int icon, String title, String sub, final String name, final boolean def, final boolean locked) {
+    private void toggle(int icon, String title, String sub, final String name, final boolean def) {
         final boolean on = store.flag(name, def);
         Switch s = new Switch(this);
         s.setChecked(on);
@@ -224,8 +223,7 @@ public class SettingsActivity extends Base implements Ui.Light {
         };
         row(icon, title, sub, s).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (locked) guarded(flip);
-                else flip.run();
+                flip.run();
             }
         });
     }

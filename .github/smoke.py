@@ -54,6 +54,23 @@ def hold(p, wait=2):
     sh(f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 1200")
     time.sleep(wait)
 
+def touch(action, p, wait=0.3):
+    sh(f"input motionevent {action} {p[0]} {p[1]}")
+    time.sleep(wait)
+
+def lift_and_move(a, b):
+    """長押ししてから指を置いたまま b へ動かす(離さない)"""
+    touch("DOWN", a, 1.2)
+    for k in range(1, 7):
+        touch("MOVE", (a[0] + (b[0] - a[0]) * k // 6, a[1] + (b[1] - a[1]) * k // 6), 0.15)
+    time.sleep(1)
+
+def only_popup(where):
+    t = texts()
+    expect("アイコン変更" in t and "アンインストール" in t, f"popup on {where}")
+    for gone in ("アプリ情報", "名前を変更", "ホームから外す", "表示する場所を変える(非表示)"):
+        expect(gone not in t, f"{gone} should not be in popup on {where}")
+
 def shot(name):
     open(f"shots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
 
@@ -106,12 +123,15 @@ def s_drawer():
     shot("drawer")
 
 def s_hide():
-    tap("アプリ", 3); hold(find("Calendar")); shot("app-menu")
-    tap("表示する場所を変える(非表示)"); tap("非表示(どこにも出さない)", 3)
-    expect(not find("Calendar"), "hidden from drawer")
+    tap("アプリ", 3); hold(find("Calendar")); shot("app-popup-drawer")
+    only_popup("drawer")
     home()
+    tap("設定", 3); tap("アプリの表示・非表示", 3)
+    tap("Calendar 非表示"); tap("保存", 3); home()
     expect(not find("Calendar"), "hidden from home")
-    hold(EMPTY); tap("アプリを置く")
+    tap("アプリ", 3)
+    expect(find("検索") and not find("Calendar"), "hidden from drawer")
+    home(); hold(EMPTY); tap("アプリを置く")
     expect(not find("Calendar"), "hidden from picker")
 
 def s_settings():
@@ -119,10 +139,20 @@ def s_settings():
     tap("PINロック"); tap("設定する")
     sh("input text 2580"); tap("OK")
     sh("input text 2580"); tap("OK")
-    tap("アプリの表示・非表示")
-    expect(find("PINを入力"), "PIN asked")
+    home(); hold(EMPTY); tap("設定", 3); shot("pin-from-home-menu")
+    expect(find("PINを入力"), "PIN asked from home menu")
     sh("input text 1111"); tap("OK")
-    expect(not find("保存"), "wrong PIN rejected")
+    expect(not find("アプリの表示・非表示"), "wrong PIN keeps settings closed")
+    home(); tap("設定", 3)
+    expect(find("PINを入力"), "PIN asked from settings button")
+    home(); tap("アプリ", 3); tap("設定", 3)
+    expect(find("PINを入力"), "PIN asked from drawer gear")
+    home(); hold(EMPTY); tap("設定", 3)
+    sh("input text 2580"); tap("OK", 3)
+    expect(find("アプリの表示・非表示"), "right PIN opens settings")
+    tap("PINロック"); sh("input text 2580"); tap("OK"); tap("解除する")
+    home(); tap("設定", 3)
+    expect(find("アプリの表示・非表示"), "no PIN after removal")
 
 def s_icon():
     hold(find("設定")); shot("button-menu")
@@ -234,6 +264,54 @@ def s_fine_grid():
     home(); hold((540, 1900)); tap("アプリを置く"); tap("Contacts", 3); shot("fine-placed")
     expect(find("Contacts"), "app placed on fine grid")
 
+def s_popup_home():
+    hold(EMPTY); tap("アプリを置く"); tap("Files", 3)
+    p = find("Files")
+    hold(p); shot("app-popup-home")
+    only_popup("home")
+    tap("アイコン変更", 3)
+    expect(find("名前を変更") and find("画像から選ぶ"), "icon picker from popup")
+    home()
+    p = find("Files")
+    lift_and_move(p, (p[0], p[1] - 300))
+    zone = find("ホームから外す")
+    expect(zone, "remove zone while dragging")
+    expect(not find("アイコン変更"), "popup closed by dragging")
+    touch("MOVE", zone, 1); shot("remove-zone")
+    touch("UP", zone, 2)
+    expect(not find("Files"), "removed from home")
+
+def s_drawer_drag():
+    tap("アプリ", 3); tap("並び替え")
+    before = drawer_names()
+    tap("完了")
+    a = find(before[0]); b = find(before[3])
+    lift_and_move(a, b); shot("drawer-dragging")
+    touch("UP", b, 2); shot("drawer-dragged")
+    tap("並び替え")
+    after = drawer_names()
+    expect(after[3] == before[0] and after[0] == before[1], f"moved: {before} -> {after}")
+    tap("名前順に戻す"); tap("戻す")
+
+def s_folder_drag():
+    tap("フォルダ", 3)
+    a, b = find("Clock"), find("Contacts")
+    expect(a and b and a[0] < b[0], f"initial folder order {a} {b}")
+    hold(a); shot("app-popup-folder")
+    only_popup("folder")
+    sh("input keyevent KEYCODE_BACK"); time.sleep(2)
+    a, b = find("Clock"), find("Contacts")
+    lift_and_move(a, b); touch("UP", b, 2); shot("folder-reordered")
+    a, b = find("Clock"), find("Contacts")
+    expect(a and b and b[0] < a[0], f"reordered in folder {a} {b}")
+    home(); tap("フォルダ", 3)
+    a, b = find("Clock"), find("Contacts")
+    expect(b[0] < a[0], "order saved")
+    out = (810, 1900)
+    lift_and_move(a, out); touch("UP", out, 3); shot("taken-out")
+    c = find("Clock")
+    expect(c and c[1] > 1600 and not find("編集"), f"taken out to home {c}")
+
 try:
     sh("settings put system screen_off_timeout 1800000")
     adb("install", "-r", "build/yohaku.apk")
@@ -246,6 +324,7 @@ try:
                      ("resize", s_resize), ("widget frame", s_widget_frame),
                      ("grid edit", s_grid_edit), ("PIN", s_settings), ("settings", s_grid),
                      ("sort", s_sort), ("line icon color", s_line_icon),
+                     ("home popup", s_popup_home), ("drawer drag", s_drawer_drag), ("folder drag", s_folder_drag),
                      ("fine grid", s_fine_grid)]:
         step(name, fn)
 finally:

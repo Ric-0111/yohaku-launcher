@@ -33,6 +33,9 @@ public class DrawerActivity extends Base {
     private AbsListView list;
     private SortList sortList;
     private BaseAdapter sortAdapter;
+    private ListDrag drag;
+    private AppPopup popup;
+    private boolean dragMoved;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -63,7 +66,7 @@ public class DrawerActivity extends Base {
         gear.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                startActivity(new Intent(DrawerActivity.this, SettingsActivity.class));
+                openSettings();
             }
         });
         top.addView(gear);
@@ -96,10 +99,15 @@ public class DrawerActivity extends Base {
             @Override public long getItemId(int n) { return n; }
             @Override public View getView(int n, View old, ViewGroup parent) {
                 Apps.App a = shown.get(n);
-                if (!grid) return row(a.label, Apps.icon(DrawerActivity.this, a.key));
-                LinearLayout cell = Ui.cell(DrawerActivity.this, Apps.icon(DrawerActivity.this, a.key), a.label, false);
-                cell.setPadding(0, Ui.dp(DrawerActivity.this, 12), 0, Ui.dp(DrawerActivity.this, 12));
-                return cell;
+                View v;
+                if (!grid) {
+                    v = row(a.label, Apps.icon(DrawerActivity.this, a.key));
+                } else {
+                    v = Ui.cell(DrawerActivity.this, Apps.icon(DrawerActivity.this, a.key), a.label, false);
+                    v.setPadding(0, Ui.dp(DrawerActivity.this, 12), 0, Ui.dp(DrawerActivity.this, 12));
+                }
+                if (dragMoved && drag != null && n == drag.dragging) v.setBackgroundColor(Ui.LINE);
+                return v;
             }
         };
         if (grid) {
@@ -116,10 +124,31 @@ public class DrawerActivity extends Base {
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View v, int n, long id) { open(n); }
         });
-        list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
-            @Override public boolean onItemLongClick(AdapterView<?> p, View v, int n, long id) {
-                menu(shown.get(n));
+        drag = new ListDrag(list, new ListDrag.Listener() {
+            @Override public boolean press(int n, View row) {
+                closePopup();
+                popup = new AppPopup(DrawerActivity.this, row, shown.get(n).key);
+                // 検索中は一部しか出ていないので並び替えない
+                if (search.length() > 0) {
+                    popup.settle();
+                    return false;
+                }
                 return true;
+            }
+            @Override public void start() {
+                closePopup();
+                dragMoved = true;
+                adapter.notifyDataSetChanged();
+            }
+            @Override public void move(int from, int to) {
+                shown.add(to, shown.remove(from));
+                adapter.notifyDataSetChanged();
+            }
+            @Override public void end(boolean moved) {
+                dragMoved = false;
+                if (moved) saveOrder();
+                else if (popup != null) popup.settle();
+                adapter.notifyDataSetChanged();
             }
         });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -297,23 +326,14 @@ public class DrawerActivity extends Base {
         finish();
     }
 
-    private void menu(final Apps.App a) {
-        Ui.Menu m = new Ui.Menu(this, a.label);
-        m.add("ホームに置く", new Runnable() {
-            @Override public void run() {
-                Store.Item i = new Store.Item();
-                i.key = a.key;
-                i.uid = Store.newUid();
-                int[] span = Ui.iconSpan(DrawerActivity.this);
-                i.w = span[0];
-                i.h = span[1];
-                store.placeFree(i, 0);
-                store.items.add(i);
-                store.save();
-                finish();
-            }
-        });
-        addAppActions(m, a.key, a.label);
-        m.show();
+    private void closePopup() {
+        if (popup != null) popup.dismiss();
+        popup = null;
+    }
+
+    @Override
+    protected void onStop() {
+        closePopup();
+        super.onStop();
     }
 }

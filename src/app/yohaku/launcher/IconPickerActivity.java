@@ -65,6 +65,12 @@ public class IconPickerActivity extends Base implements Ui.Light {
                 }
             });
         }
+        final Apps.App app = Apps.all(this).get(key);
+        if (app != null) {
+            action(actions, "名前を変更", new Runnable() {
+                @Override public void run() { rename(app); }
+            });
+        }
         root.addView(actions);
         if (store.flag("gray", false)) {
             TextView note = Ui.text(this, "「アイコンを白黒に」がオンなので、ホームでは色が付きません(設定でオフにできます)", 12, Ui.ACCENT);
@@ -119,6 +125,16 @@ public class IconPickerActivity extends Base implements Ui.Light {
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         refresh();
+    }
+
+    private void rename(Apps.App app) {
+        Ui.prompt(this, "名前(空にすると元に戻す)", app.label, android.text.InputType.TYPE_CLASS_TEXT, new Ui.Text() {
+            @Override public void done(String v) {
+                store.setCustomLabel(key, v);
+                Apps.invalidate();
+                finish();
+            }
+        });
     }
 
     private Bitmap render(int index, int size) {

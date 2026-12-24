@@ -99,6 +99,12 @@ final class Apps {
     static void uninstall(Activity act, String key) {
         App a = all(act).get(key);
         if (a == null) return;
+        int flags = a.info.getApplicationInfo().flags;
+        if ((flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                && (flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) {
+            Toast.makeText(act, "端末に最初から入っているアプリは削除できません", Toast.LENGTH_LONG).show();
+            return;
+        }
         ComponentName cn = a.info.getComponentName();
         act.startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + cn.getPackageName()))
                 .putExtra(Intent.EXTRA_USER, a.info.getUser()));

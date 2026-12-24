@@ -6,13 +6,11 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +31,13 @@ abstract class Base extends Activity {
         startActivity(new Intent(this, IconPickerActivity.class).putExtra("key", iconKey));
     }
 
+    /** 設定はどこから開くときもPINで守る */
+    void openSettings() {
+        Ui.withPin(this, new Runnable() {
+            @Override public void run() { startActivity(new Intent(Base.this, SettingsActivity.class)); }
+        });
+    }
+
     Ui.Menu addIconActions(Ui.Menu m, final String iconKey) {
         m.add("アイコンを変更", new Runnable() {
             @Override public void run() { pickIcon(iconKey); }
@@ -46,55 +51,6 @@ abstract class Base extends Activity {
             });
         }
         return m;
-    }
-
-    void addAppActions(Ui.Menu m, final String key, final String label) {
-        addIconActions(m, key);
-        m.add("名前を変更", new Runnable() {
-            @Override public void run() {
-                Ui.prompt(Base.this, "名前(空にすると元に戻す)", label, InputType.TYPE_CLASS_TEXT, new Ui.Text() {
-                    @Override public void done(String v) {
-                        store.setCustomLabel(key, v);
-                        Apps.invalidate();
-                        refresh();
-                    }
-                });
-            }
-        });
-        m.add("表示する場所を変える(非表示)", new Runnable() {
-            @Override public void run() { chooseVisibility(key, label); }
-        });
-        m.add("アプリ情報", new Runnable() {
-            @Override public void run() { Apps.appInfo(Base.this, key); }
-        });
-        m.add("アンインストール", new Runnable() {
-            @Override public void run() { Apps.uninstall(Base.this, key); }
-        });
-    }
-
-    void chooseVisibility(final String key, String label) {
-        final int now = store.visibility(key);
-        final String[] names = {"どこにでも表示する", "ホームのみに表示(一覧と検索に出さない)", "非表示(どこにも出さない)"};
-        new AlertDialog.Builder(this).setTitle("「" + label + "」")
-                .setSingleChoiceItems(names, now, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, final int which) {
-                        d.dismiss();
-                        if (which == now) return;
-                        final Runnable apply = new Runnable() {
-                            @Override public void run() {
-                                store.setVisibility(key, which);
-                                refresh();
-                                String done = which == Store.HIDDEN ? "非表示にしました。戻すには 設定 → アプリの表示"
-                                        : which == Store.HOME_ONLY ? "一覧と検索に出なくなりました" : "表示するようにしました";
-                                Toast.makeText(Base.this, done, Toast.LENGTH_LONG).show();
-                            }
-                        };
-                        // 制限をゆるめる変更はPINで守る
-                        if (which < now) Ui.withPin(Base.this, apply);
-                        else apply.run();
-                    }
-                })
-                .setNegativeButton("キャンセル", null).show();
     }
 
     interface AppPicked { void picked(String key); }

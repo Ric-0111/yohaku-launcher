@@ -18,6 +18,13 @@ final class Workspace extends ViewGroup {
         void onItemMenu(Store.Item item);
         void onHomeMenu(int x, int y);
         void onDrop(Store.Item item, int x, int y);
+        /** 長押しで持ち上げた(指はまだ置いたまま) */
+        void onLift(Store.Item item, View view);
+        void onDragStart(Store.Item item);
+        /** 指の位置を伝える。戻り値がtrueなら「外す」場所の上にいる */
+        boolean onDragMove(float rawX, float rawY);
+        void onDragEnd();
+        void onRemove(Store.Item item);
         void onSwipe(boolean up);
         void onPageChanged(int page);
         /** 枠の操作で位置や大きさが変わった */
@@ -253,6 +260,14 @@ final class Workspace extends ViewGroup {
         return null;
     }
 
+    /** 画面上の位置にあるマス。戻り値は {x, y}。 */
+    int[] cellAt(float rawX, float rawY) {
+        int[] at = new int[2];
+        getLocationOnScreen(at);
+        return new int[]{Math.max(0, Math.min(store.cols() - 1, (int) (rawX - at[0]) / cellW())),
+                Math.max(0, Math.min(store.rows() - 1, (int) (rawY - at[1]) / cellH()))};
+    }
+
     private Store.Item itemOf(View v) { return ((Slot) v.getLayoutParams()).item; }
 
     private final Runnable longPress = new Runnable() {
@@ -270,6 +285,7 @@ final class Workspace extends ViewGroup {
                 target.setScaleX(1.1f);
                 target.setScaleY(1.1f);
                 target.setAlpha(0.85f);
+                listener.onLift(itemOf(target), target);
             }
         }
     };
@@ -329,13 +345,18 @@ final class Workspace extends ViewGroup {
                 }
                 if (state == PAGING) {
                     scrollTo((int) (page * getWidth() - dx), 0);
-                } else if (state == LIFTED && moved) {
+                } else if (state == LIFTED && (Math.abs(dx) > slop * 2 || Math.abs(dy) > slop * 2)) {
                     state = DRAGGING;
+                    listener.onDragStart(itemOf(target));
                 }
                 if (state == DRAGGING) {
                     target.setTranslationX(dx + getScrollX() - itemOf(target).page * getWidth());
                     target.setTranslationY(dy);
-                    turnAtEdge(x);
+                    if (listener.onDragMove(e.getRawX(), e.getRawY())) target.setAlpha(0.35f);
+                    else {
+                        target.setAlpha(0.85f);
+                        turnAtEdge(x);
+                    }
                 }
                 if (state == PRESSED) super.dispatchTouchEvent(e);
                 return true;
@@ -364,7 +385,11 @@ final class Workspace extends ViewGroup {
                 } else if (was == DRAGGING) {
                     Store.Item item = itemOf(target);
                     release(target);
-                    if (up) {
+                    boolean remove = up && listener.onDragMove(e.getRawX(), e.getRawY());
+                    listener.onDragEnd();
+                    if (remove) {
+                        listener.onRemove(item);
+                    } else if (up) {
                         // 項目の左上があるマスを落下先にする
                         float left = item.x * cellW() + (x - downX);
                         float top = item.y * cellH() + (y - downY);
