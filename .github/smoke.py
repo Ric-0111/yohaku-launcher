@@ -263,7 +263,7 @@ def s_fine_grid():
         drag(l + 40, (t + b) // 2, r - 2, (t + b) // 2)
     shot("grid-max"); tap("決定", 3); shot("home-fine")
     tap("設定", 3); expect(find("列 12 × 行 24"), "max grid applied")
-    home(); hold((540, 1900)); tap("アプリを置く"); tap("Contacts", 3); shot("fine-placed")
+    home(); hold((250, 1050)); tap("アプリを置く"); tap("Contacts", 3); shot("fine-placed")
     expect(find("Contacts"), "app placed on fine grid")
 
 def s_popup_home():
