@@ -34,6 +34,46 @@ final class Ui {
         return t;
     }
 
+    static final int ACCENT = 0xFFD9593F, CARD = 0xFF1E1E1D, LINE = 0xFF33322F;
+
+    static android.graphics.drawable.GradientDrawable round(Context c, int color, int radius) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(c, radius));
+        return g;
+    }
+
+    /** 押すと選べる丸い札 */
+    static TextView chip(Context c, String s, boolean selected) {
+        TextView t = text(c, s, 14, selected ? BG : FG);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9));
+        t.setBackground(round(c, selected ? FG : LINE, 20));
+        t.setContentDescription(selected ? s + " 選択中" : s);
+        return t;
+    }
+
+    interface Pick { void picked(int index); }
+
+    /** 横に並んだ選択肢。幅が足りなければ横スクロール。 */
+    static android.view.View choices(Context c, String[] names, final int selected, final Pick cb) {
+        LinearLayout row = new LinearLayout(c);
+        for (int n = 0; n < names.length; n++) {
+            final int index = n;
+            TextView t = chip(c, names[n], n == selected);
+            t.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) { cb.picked(index); }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(c, 8);
+            row.addView(t, lp);
+        }
+        android.widget.HorizontalScrollView h = new android.widget.HorizontalScrollView(c);
+        h.setHorizontalScrollBarEnabled(false);
+        h.addView(row);
+        return h;
+    }
+
     /** アイコン + 名前 の1マス */
     static LinearLayout cell(Context c, android.graphics.drawable.Drawable icon, String label, boolean shadow) {
         Store s = Store.get(c);

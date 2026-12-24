@@ -94,7 +94,7 @@ def s_drawer():
 
 def s_hide():
     tap("アプリ", 3); hold(find("Calendar")); shot("app-menu")
-    tap("このアプリを非表示にする"); tap("非表示にする", 3)
+    tap("表示する場所を変える(非表示)"); tap("非表示(どこにも出さない)", 3)
     expect(not find("Calendar"), "hidden from drawer")
     home()
     expect(not find("Calendar"), "hidden from home")
@@ -103,26 +103,56 @@ def s_hide():
 
 def s_settings():
     tap("設定", 3); shot("settings")
-    tap("PINを設定"); tap("設定する")
+    tap("PINロック"); tap("設定する")
     sh("input text 2580"); tap("OK")
     sh("input text 2580"); tap("OK")
-    tap("非表示にするアプリを選ぶ")
+    tap("アプリの表示・非表示")
     expect(find("PINを入力"), "PIN asked")
     sh("input text 1111"); tap("OK")
     expect(not find("保存"), "wrong PIN rejected")
 
 def s_icon():
     hold(find("設定")); shot("button-menu")
-    expect(find("アイコン画像を変更"), "item menu")
+    expect(find("アイコンを変更"), "item menu")
+    tap("アイコンを変更", 3); shot("icon-picker")
+    tap("丸", 2); tap("電話", 3); shot("icon-changed")
+    expect(find("設定"), "back on home after picking a preset")
 
 def s_widget():
-    hold(EMPTY); tap("ウィジェットを置く", 3); shot("widgets")
+    hold(EMPTY); tap("他のアプリのウィジェットを置く", 3); shot("widgets")
     tap("Clock", 4)
     for label in ("CREATE", "Create", "ALLOW", "Allow"):
         if find(label):
             tap(label, 4)
             break
     shot("widget-placed")
+
+def s_home_only():
+    tap("設定", 3); tap("アプリの表示・非表示", 3)
+    tap("Camera ホームのみ"); shot("visibility")
+    tap("保存", 3); home()
+    tap("アプリ", 3)
+    expect(find("検索") and not find("Camera"), "home-only app absent from drawer")
+    home(); hold(EMPTY); tap("アプリを置く")
+    expect(find("Camera"), "home-only app still placeable")
+    tap("Camera", 3)
+    expect(find("Camera"), "home-only app on home")
+
+def s_clock():
+    hold(EMPTY); tap("時計ウィジェットを置く", 4)
+    expect(find("時刻の形"), "clock editor")
+    tap("アナログ"); shot("clock-editor"); tap("保存", 3); shot("clock-analog")
+    hold((540, 560)); tap("時計をカスタマイズ", 3)
+    tap("漢字"); tap("12時間"); shot("clock-kanji-editor"); tap("保存", 3); shot("clock-kanji")
+
+def s_grid_edit():
+    hold(EMPTY); tap("グリッドとアイコンの大きさを調整", 3); shot("grid-edit")
+    tap("列を増やす"); tap("行を増やす"); shot("grid-5x7")
+    tap("取り消し", 3)
+    tap("設定", 3); expect(find("列 4 × 行 6"), "cancel restores grid")
+    tap("グリッドとアイコンの大きさ", 4)
+    tap("列を増やす"); tap("決定", 3); shot("grid-applied")
+    tap("設定", 3); expect(find("列 5 × 行 6"), "grid applied")
 
 def s_grid():
     tap("設定", 3); sh("input swipe 540 1900 540 500 300"); time.sleep(2); shot("settings-look")
@@ -135,7 +165,8 @@ try:
     home(); time.sleep(10); home()
     for name, fn in [("home", s_home), ("place app", s_place), ("folder", s_folder), ("drag", s_drag),
                      ("drawer", s_drawer), ("hide app", s_hide), ("item menu", s_icon),
-                     ("widget", s_widget), ("PIN", s_settings), ("settings", s_grid)]:
+                     ("widget", s_widget), ("home only", s_home_only), ("clock", s_clock),
+                     ("grid edit", s_grid_edit), ("PIN", s_settings), ("settings", s_grid)]:
         step(name, fn)
 finally:
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")

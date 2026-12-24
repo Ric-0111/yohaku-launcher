@@ -32,6 +32,35 @@ final class Workspace extends ViewGroup {
     private float downX, downY;
     private View target;
     private long lastEdgeTurn;
+    private boolean editing;
+    private final android.graphics.Paint line = new android.graphics.Paint();
+
+    /** グリッド調整中はマス目を描き、項目の操作を止める(左右のページ送りだけ可能)。 */
+    void setEditing(boolean on) {
+        editing = on;
+        removeCallbacks(longPress);
+        state = IDLE;
+        invalidate();
+    }
+
+    @Override
+    protected void dispatchDraw(android.graphics.Canvas c) {
+        super.dispatchDraw(c);
+        if (!editing) return;
+        line.setStyle(android.graphics.Paint.Style.STROKE);
+        line.setStrokeWidth(Ui.dp(getContext(), 1));
+        int gap = Ui.dp(getContext(), 2), left = getScrollX();
+        for (int y = 0; y < store.rows(); y++) {
+            for (int x = 0; x < store.cols(); x++) {
+                float l = left + x * cellW() + gap, t = y * cellH() + gap;
+                float r = left + (x + 1) * cellW() - gap, b = (y + 1) * cellH() - gap;
+                line.setColor(0x80000000);
+                c.drawRoundRect(l + 2, t + 2, r + 2, b + 2, gap * 4, gap * 4, line);
+                line.setColor(0xD0FFFFFF);
+                c.drawRoundRect(l, t, r, b, gap * 4, gap * 4, line);
+            }
+        }
+    }
 
     Workspace(Context c, Listener l) {
         super(c);
@@ -133,6 +162,13 @@ final class Workspace extends ViewGroup {
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
+        if (editing) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = x;
+            if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(x - downX) > getWidth() / 5f) {
+                showPage(page + (x < downX ? 1 : -1), true);
+            }
+            return true;
+        }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 state = PRESSED;

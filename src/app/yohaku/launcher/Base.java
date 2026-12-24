@@ -19,7 +19,6 @@ import java.util.List;
 
 /** アイコン変更・名前変更・非表示など、複数の画面で使う操作 */
 abstract class Base extends Activity {
-    static final int REQ_ICON = 100;
     Store store;
 
     abstract void refresh();
@@ -31,32 +30,11 @@ abstract class Base extends Activity {
     }
 
     void pickIcon(String iconKey) {
-        store.p.edit().putString("pendingIcon", iconKey).apply();
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
-                .addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(i, REQ_ICON);
-        } catch (android.content.ActivityNotFoundException e) {
-            Toast.makeText(this, "画像を選べるアプリがありません", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != REQ_ICON || result != RESULT_OK || data == null || data.getData() == null) return;
-        String key = store.p.getString("pendingIcon", null);
-        if (key == null) return;
-        try {
-            Apps.saveIcon(this, key, data.getData());
-            refresh();
-        } catch (Exception e) {
-            Toast.makeText(this, "画像を読み込めませんでした", Toast.LENGTH_SHORT).show();
-        }
+        startActivity(new Intent(this, IconPickerActivity.class).putExtra("key", iconKey));
     }
 
     Ui.Menu addIconActions(Ui.Menu m, final String iconKey) {
-        m.add("アイコン画像を変更", new Runnable() {
+        m.add("アイコンを変更", new Runnable() {
             @Override public void run() { pickIcon(iconKey); }
         });
         if (Apps.hasCustomIcon(this, iconKey)) {
@@ -83,8 +61,8 @@ abstract class Base extends Activity {
                 });
             }
         });
-        m.add("このアプリを非表示にする", new Runnable() {
-            @Override public void run() { confirmHide(key, label); }
+        m.add("表示する場所を変える(非表示)", new Runnable() {
+            @Override public void run() { chooseVisibility(key, label); }
         });
         m.add("アプリ情報", new Runnable() {
             @Override public void run() { Apps.appInfo(Base.this, key); }
@@ -94,15 +72,26 @@ abstract class Base extends Activity {
         });
     }
 
-    void confirmHide(final String key, String label) {
-        new AlertDialog.Builder(this)
-                .setTitle("「" + label + "」を非表示にしますか?")
-                .setMessage("ホーム、フォルダ、アプリ一覧、検索に出なくなります。\n戻すには 設定 → 非表示アプリ から。"
-                        + (store.hasPin() ? "" : "\n\n設定でPINを登録すると、他の人は戻せなくなります。"))
-                .setPositiveButton("非表示にする", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        store.hide(key);
-                        refresh();
+    void chooseVisibility(final String key, String label) {
+        final int now = store.visibility(key);
+        final String[] names = {"どこにでも表示する", "ホームのみに表示(一覧と検索に出さない)", "非表示(どこにも出さない)"};
+        new AlertDialog.Builder(this).setTitle("「" + label + "」")
+                .setSingleChoiceItems(names, now, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, final int which) {
+                        d.dismiss();
+                        if (which == now) return;
+                        final Runnable apply = new Runnable() {
+                            @Override public void run() {
+                                store.setVisibility(key, which);
+                                refresh();
+                                String done = which == Store.HIDDEN ? "非表示にしました。戻すには 設定 → アプリの表示"
+                                        : which == Store.HOME_ONLY ? "一覧と検索に出なくなりました" : "表示するようにしました";
+                                Toast.makeText(Base.this, done, Toast.LENGTH_LONG).show();
+                            }
+                        };
+                        // 制限をゆるめる変更はPINで守る
+                        if (which < now) Ui.withPin(Base.this, apply);
+                        else apply.run();
                     }
                 })
                 .setNegativeButton("キャンセル", null).show();

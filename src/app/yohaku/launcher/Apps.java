@@ -142,8 +142,12 @@ final class Apps {
                 (src.getHeight() - side) / 2, (src.getWidth() + side) / 2, (src.getHeight() + side) / 2);
         cv.drawBitmap(src, from, new android.graphics.Rect(0, 0, 256, 256),
                 new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        saveIcon(c, iconKey, out);
+    }
+
+    static void saveIcon(Context c, String iconKey, Bitmap bitmap) throws IOException {
         try (OutputStream os = new FileOutputStream(iconFile(c, iconKey))) {
-            out.compress(Bitmap.CompressFormat.PNG, 100, os);
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, os);
         }
         Store.get(c).revision++;
     }

@@ -25,7 +25,6 @@ import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,6 +41,10 @@ public class MainActivity extends Base implements Workspace.Listener {
     private AppWidgetManager widgets;
     private Workspace workspace;
     private TextView dots;
+    private FrameLayout frame;
+    private View gridPanel;
+    private Store.Snapshot before;
+    private boolean panelOnTop;
     private int built;
     private AlertDialog folderDialog;
     private LauncherApps.Callback packageCallback;
@@ -61,8 +64,16 @@ public class MainActivity extends Base implements Workspace.Listener {
         dots.setGravity(Gravity.CENTER);
         dots.setShadowLayer(4, 0, 1, 0xFF000000);
         root.addView(dots, new LinearLayout.LayoutParams(-1, Ui.dp(this, 18)));
-        setContentView(root);
+        frame = new FrameLayout(this);
+        frame.addView(root);
+        setContentView(frame);
         watchPackages();
+        if (getIntent().getBooleanExtra("editGrid", false)) {
+            getIntent().removeExtra("editGrid");
+            workspace.post(new Runnable() {
+                @Override public void run() { startGridEdit(); }
+            });
+        }
     }
 
     private void watchPackages() {
@@ -131,17 +142,126 @@ public class MainActivity extends Base implements Workspace.Listener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent.getBooleanExtra("editGrid", false)) {
+            startGridEdit();
+            return;
+        }
         // ホーム画面でホームボタンを押したら最初のページへ
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())) {
             closeFolder();
+            endGridEdit(false);
             workspace.showPage(0, true);
         }
     }
 
     @Override
     public void onBackPressed() {
-        // ホームでは戻るを無効にする
+        // ホームでは戻るを無効にする(グリッド調整中は取り消し)
+        endGridEdit(false);
+    }
+
+    // ---- グリッド調整 ----
+    private void startGridEdit() {
+        if (gridPanel != null) return;
+        closeFolder();
+        before = store.snapshot();
+        workspace.setEditing(true);
+        showGridPanel();
+    }
+
+    private void endGridEdit(boolean keep) {
+        if (gridPanel == null) return;
+        frame.removeView(gridPanel);
+        gridPanel = null;
+        workspace.setEditing(false);
+        if (!keep) store.restore(before);
+        refresh();
+    }
+
+    /** 毎回調整前の配置からやり直すので、行ったり来たりしても並びが崩れない */
+    private void applyGrid(int cols, int rows, int icon) {
+        store.restore(before);
+        if (cols != before.cols || rows != before.rows) store.setGrid(cols, rows);
+        store.put("iconSize", icon);
+        refresh();
+        showGridPanel();
+    }
+
+    private void showGridPanel() {
+        if (gridPanel != null) frame.removeView(gridPanel);
+        final int cols = store.cols(), rows = store.rows(), icon = store.iconSize();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(Ui.round(this, 0xEE1E1E1D, 20));
+        panel.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 12));
+        panel.setClickable(true);
+        panel.addView(stepper("列", cols, 3, 8, 1, new Ui.Pick() {
+            @Override public void picked(int v) { applyGrid(v, rows, icon); }
+        }));
+        panel.addView(stepper("行", rows, 3, 10, 1, new Ui.Pick() {
+            @Override public void picked(int v) { applyGrid(cols, v, icon); }
+        }));
+        panel.addView(stepper("アイコン", icon, 28, 88, 4, new Ui.Pick() {
+            @Override public void picked(int v) { applyGrid(cols, rows, v); }
+        }));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.END);
+        buttons.setPadding(0, Ui.dp(this, 8), 0, 0);
+        button(buttons, "パネルを移動", false, new Runnable() {
+            @Override public void run() {
+                panelOnTop = !panelOnTop;
+                showGridPanel();
+            }
+        });
+        button(buttons, "取り消し", false, new Runnable() {
+            @Override public void run() { endGridEdit(false); }
+        });
+        button(buttons, "決定", true, new Runnable() {
+            @Override public void run() { endGridEdit(true); }
+        });
+        panel.addView(buttons);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2,
+                panelOnTop ? Gravity.TOP : Gravity.BOTTOM);
+        int m = Ui.dp(this, 10);
+        lp.setMargins(m, Ui.dp(this, 36), m, Ui.dp(this, 56));
+        gridPanel = panel;
+        frame.addView(panel, lp);
+    }
+
+    private void button(LinearLayout to, String name, boolean main, final Runnable run) {
+        TextView t = Ui.chip(this, name, main);
+        t.setContentDescription(name);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { run.run(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = Ui.dp(this, 8);
+        to.addView(t, lp);
+    }
+
+    private View stepper(String name, final int value, final int min, final int max, final int step,
+                         final Ui.Pick cb) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+        r.addView(Ui.text(this, name, 16, Ui.FG), new LinearLayout.LayoutParams(0, -2, 1));
+        for (final int dir : new int[]{-1, 1}) {
+            TextView b = Ui.chip(this, dir < 0 ? "−" : "+", false);
+            b.setContentDescription(name + (dir < 0 ? "を減らす" : "を増やす"));
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    cb.picked(Math.max(min, Math.min(max, value + dir * step)));
+                }
+            });
+            if (dir > 0) {
+                TextView now = Ui.text(this, String.valueOf(value), 18, Ui.FG);
+                now.setGravity(Gravity.CENTER);
+                r.addView(now, new LinearLayout.LayoutParams(Ui.dp(this, 52), -2));
+            }
+            r.addView(b, new LinearLayout.LayoutParams(Ui.dp(this, 52), -2));
+        }
+        return r;
     }
 
     // ---- 描画 ----
@@ -166,32 +286,9 @@ public class MainActivity extends Base implements Workspace.Listener {
             return Ui.cell(this, Apps.icon(this, i.key), a == null ? "(利用不可)" : a.label, true);
         }
         if (i.type.equals(Store.FOLDER)) return Ui.cell(this, folderIcon(i), i.label, true);
-        if (i.key.equals("clock") && !Apps.hasCustomIcon(this, i.uid)) return clockView(i);
+        if (i.key.equals("clock")) return new ClockView(this, ClockStyle.parse(i.cfg));
         Drawable d = Apps.hasCustomIcon(this, i.uid) ? Apps.icon(this, i.uid) : glyph(buttonGlyph(i.key));
         return Ui.cell(this, d, i.label, true);
-    }
-
-    private View clockView(Store.Item i) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        TextClock time = new TextClock(this);
-        time.setFormat12Hour("h:mm");
-        time.setFormat24Hour("H:mm");
-        time.setTextSize(Math.min(64, 18 * i.w));
-        time.setTypeface(android.graphics.Typeface.create("sans-serif-thin", 0));
-        TextClock date = new TextClock(this);
-        date.setFormat12Hour("M月d日(E)");
-        date.setFormat24Hour("M月d日(E)");
-        date.setTextSize(14);
-        for (TextClock t : new TextClock[]{time, date}) {
-            t.setTextColor(Ui.FG);
-            t.setShadowLayer(8, 0, 1, 0xFF000000);
-            t.setGravity(Gravity.CENTER);
-        }
-        box.addView(time);
-        if (i.h > 1) box.addView(date);
-        return box;
     }
 
     private static String buttonGlyph(String action) {
@@ -419,8 +516,17 @@ public class MainActivity extends Base implements Workspace.Listener {
                         editFolder(f);
                     }
                 })
-                .add("ウィジェットを置く", new Runnable() {
+                .add("他のアプリのウィジェットを置く", new Runnable() {
                     @Override public void run() { pickWidget(x, y); }
+                })
+                .add("時計ウィジェットを置く", new Runnable() {
+                    @Override public void run() {
+                        Store.Item i = newItem(Store.BUTTON, "clock", "時計");
+                        i.w = store.cols();
+                        i.h = Math.min(2, store.rows());
+                        place(i, x, y);
+                        editClock(i);
+                    }
                 })
                 .add("ボタンを置く", new Runnable() {
                     @Override public void run() { pickButton(x, y); }
@@ -446,6 +552,8 @@ public class MainActivity extends Base implements Workspace.Listener {
             @Override public void run() {
                 start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "壁紙を変更"));
             }
+        }).add("グリッドとアイコンの大きさを調整", new Runnable() {
+            @Override public void run() { startGridEdit(); }
         }).add("設定", new Runnable() {
             @Override public void run() { press("settings"); }
         }).show();
@@ -457,18 +565,13 @@ public class MainActivity extends Base implements Workspace.Listener {
     }
 
     private void pickButton(final int x, final int y) {
-        String[][] kinds = {{"clock", "時計"}, {"drawer", "アプリ"}, {"settings", "設定"},
+        String[][] kinds = {{"drawer", "アプリ"}, {"settings", "設定"},
                 {"phone", "電話"}, {"camera", "カメラ"}, {"notifications", "通知"}};
         Ui.Menu m = new Ui.Menu(this, "ボタンの種類");
         for (final String[] k : kinds) {
             m.add(k[1], new Runnable() {
                 @Override public void run() {
-                    Store.Item i = newItem(Store.BUTTON, k[0], k[1]);
-                    if (k[0].equals("clock")) {
-                        i.w = store.cols();
-                        i.h = Math.min(2, store.rows());
-                    }
-                    place(i, x, y);
+                    place(newItem(Store.BUTTON, k[0], k[1]), x, y);
                 }
             });
         }
@@ -485,7 +588,13 @@ public class MainActivity extends Base implements Workspace.Listener {
                 @Override public void run() { editFolder(i); }
             });
         }
-        if (i.type.equals(Store.FOLDER) || i.type.equals(Store.BUTTON)) {
+        boolean clock = i.type.equals(Store.BUTTON) && i.key.equals("clock");
+        if (clock) {
+            m.add("時計をカスタマイズ", new Runnable() {
+                @Override public void run() { editClock(i); }
+            });
+        }
+        if (i.type.equals(Store.FOLDER) || i.type.equals(Store.BUTTON) && !clock) {
             addIconActions(m, i.uid);
             m.add("名前を変更", new Runnable() {
                 @Override public void run() {
@@ -540,6 +649,10 @@ public class MainActivity extends Base implements Workspace.Listener {
             });
         }
         m.show();
+    }
+
+    private void editClock(Store.Item i) {
+        startActivity(new Intent(this, ClockEditActivity.class).putExtra("uid", i.uid));
     }
 
     // ---- フォルダ ----

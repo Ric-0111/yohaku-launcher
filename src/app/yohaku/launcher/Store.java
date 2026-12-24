@@ -28,13 +28,14 @@ final class Store {
         String uid = "";        // folder, button のカスタム画像用ID
         int widgetId = -1;
         List<String> children = new ArrayList<>();
+        String cfg = "";        // 時計の見た目(JSON)
 
         String iconKey() { return type.equals(APP) ? key : uid; }
 
         JSONObject toJson() throws JSONException {
             return new JSONObject().put("type", type).put("page", page).put("x", x).put("y", y)
                     .put("w", w).put("h", h).put("key", key).put("label", label).put("uid", uid)
-                    .put("widgetId", widgetId).put("children", new JSONArray(children));
+                    .put("widgetId", widgetId).put("cfg", cfg).put("children", new JSONArray(children));
         }
 
         static Item fromJson(JSONObject o) {
@@ -49,6 +50,7 @@ final class Store {
             i.label = o.optString("label");
             i.uid = o.optString("uid");
             i.widgetId = o.optInt("widgetId", -1);
+            i.cfg = o.optString("cfg");
             JSONArray c = o.optJSONArray("children");
             if (c != null) for (int n = 0; n < c.length(); n++) i.children.add(c.optString(n));
             return i;
@@ -164,8 +166,66 @@ final class Store {
         revision++;
     }
 
+    static final int SHOW = 0, HOME_ONLY = 1, HIDDEN = 2;
+
+    Set<String> homeOnly() { return new HashSet<>(p.getStringSet("homeOnly", new HashSet<String>())); }
+
+    int visibility(String key) {
+        if (isHidden(key)) return HIDDEN;
+        return homeOnly().contains(pkgKey(key)) ? HOME_ONLY : SHOW;
+    }
+
+    void setVisibility(String key, int v) {
+        String k = pkgKey(key);
+        Set<String> only = homeOnly(), hidden = hidden();
+        only.remove(k);
+        hidden.remove(k);
+        if (v == HOME_ONLY) only.add(k);
+        if (v == HIDDEN) hidden.add(k);
+        p.edit().putStringSet("homeOnly", only).commit();
+        setHidden(hidden);
+    }
+
+    /** まとめて変更する。引数はpkgKeyの集合。 */
+    void setVisibilities(Set<String> only, Set<String> hidden) {
+        p.edit().putStringSet("homeOnly", new HashSet<>(only)).commit();
+        setHidden(hidden);
+    }
+
+    // ---- グリッド調整のやり直し用 ----
+    static final class Snapshot {
+        String items;
+        int cols, rows, iconSize, pages;
+    }
+
+    Snapshot snapshot() {
+        save();
+        Snapshot s = new Snapshot();
+        s.items = p.getString("items", "[]");
+        s.cols = cols();
+        s.rows = rows();
+        s.iconSize = iconSize();
+        s.pages = pages();
+        return s;
+    }
+
+    void restore(Snapshot s) {
+        items.clear();
+        try {
+            JSONArray a = new JSONArray(s.items);
+            for (int n = 0; n < a.length(); n++) items.add(Item.fromJson(a.getJSONObject(n)));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        put("cols", s.cols);
+        put("rows", s.rows);
+        put("iconSize", s.iconSize);
+        put("pages", s.pages);
+        save();
+    }
+
     boolean visibleInDrawer(String key) {
-        return !isHidden(key) && (!allowMode() || allowed().contains(pkgKey(key)));
+        return visibility(key) == SHOW && (!allowMode() || allowed().contains(pkgKey(key)));
     }
 
     // ---- 名前の変更 ----
