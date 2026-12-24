@@ -1,0 +1,257 @@
+package app.yohaku.launcher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+
+/** 設定とホーム画面の配置を端末内にだけ保存する。 */
+final class Store {
+    static final String APP = "app", FOLDER = "folder", WIDGET = "widget", BUTTON = "button";
+
+    /** ホーム画面の1項目 */
+    static final class Item {
+        String type = APP;
+        int page, x, y, w = 1, h = 1;
+        String key = "";        // app: コンポーネントキー / button: 動作名
+        String label = "";      // folder, button の表示名
+        String uid = "";        // folder, button のカスタム画像用ID
+        int widgetId = -1;
+        List<String> children = new ArrayList<>();
+
+        String iconKey() { return type.equals(APP) ? key : uid; }
+
+        JSONObject toJson() throws JSONException {
+            return new JSONObject().put("type", type).put("page", page).put("x", x).put("y", y)
+                    .put("w", w).put("h", h).put("key", key).put("label", label).put("uid", uid)
+                    .put("widgetId", widgetId).put("children", new JSONArray(children));
+        }
+
+        static Item fromJson(JSONObject o) {
+            Item i = new Item();
+            i.type = o.optString("type", APP);
+            i.page = o.optInt("page");
+            i.x = o.optInt("x");
+            i.y = o.optInt("y");
+            i.w = o.optInt("w", 1);
+            i.h = o.optInt("h", 1);
+            i.key = o.optString("key");
+            i.label = o.optString("label");
+            i.uid = o.optString("uid");
+            i.widgetId = o.optInt("widgetId", -1);
+            JSONArray c = o.optJSONArray("children");
+            if (c != null) for (int n = 0; n < c.length(); n++) i.children.add(c.optString(n));
+            return i;
+        }
+    }
+
+    private static Store instance;
+
+    static synchronized Store get(Context c) {
+        if (instance == null) instance = new Store(c.getApplicationContext());
+        return instance;
+    }
+
+    final SharedPreferences p;
+    final List<Item> items = new ArrayList<>();
+    /** 画面の作り直しが必要かを各Activityが判断するための番号 */
+    int revision = 1;
+
+    private Store(Context c) {
+        p = c.getSharedPreferences("yohaku", Context.MODE_PRIVATE);
+        String json = p.getString("items", null);
+        if (json == null) {
+            addDefault(BUTTON, "clock", "時計", 0, 1, 4, 2);
+            addDefault(BUTTON, "drawer", "アプリ", 0, 5, 1, 1);
+            addDefault(BUTTON, "settings", "設定", 3, 5, 1, 1);
+            save();
+        } else {
+            try {
+                JSONArray a = new JSONArray(json);
+                for (int n = 0; n < a.length(); n++) items.add(Item.fromJson(a.getJSONObject(n)));
+            } catch (JSONException e) {
+                // 壊れた配置は空として扱う(非表示の設定は別キーなので残る)
+                items.clear();
+            }
+        }
+    }
+
+    private void addDefault(String type, String key, String label, int x, int y, int w, int h) {
+        Item i = new Item();
+        i.type = type;
+        i.key = key;
+        i.label = label;
+        i.uid = newUid();
+        i.x = x;
+        i.y = y;
+        i.w = w;
+        i.h = h;
+        items.add(i);
+    }
+
+    static String newUid() {
+        return "u" + Long.toHexString(new SecureRandom().nextLong());
+    }
+
+    void save() {
+        JSONArray a = new JSONArray();
+        try {
+            for (Item i : items) a.put(i.toJson());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        p.edit().putString("items", a.toString()).apply();
+        revision++;
+    }
+
+    // ---- 表示設定 ----
+    int cols() { return p.getInt("cols", 4); }
+    int rows() { return p.getInt("rows", 6); }
+    int iconSize() { return p.getInt("iconSize", 52); }
+    int pages() { return p.getInt("pages", 1); }
+    boolean flag(String name, boolean def) { return p.getBoolean(name, def); }
+
+    void put(String name, int v) { p.edit().putInt(name, v).apply(); revision++; }
+    void put(String name, boolean v) { p.edit().putBoolean(name, v).apply(); revision++; }
+    void put(String name, String v) { p.edit().putString(name, v).apply(); revision++; }
+
+    // ---- 非表示 / 一覧に表示するアプリ ----
+    Set<String> hidden() { return new HashSet<>(p.getStringSet("hidden", new HashSet<String>())); }
+    Set<String> allowed() { return new HashSet<>(p.getStringSet("allowed", new HashSet<String>())); }
+    boolean allowMode() { return flag("allowMode", false); }
+
+    static String pkgKey(String key) {
+        int slash = key.indexOf('/'), hash = key.lastIndexOf('#');
+        return slash < 0 || hash < 0 ? key : key.substring(0, slash) + key.substring(hash);
+    }
+
+    boolean isHidden(String key) { return hidden().contains(pkgKey(key)); }
+
+    /** 非表示にしたアプリはホームとフォルダからも取り除く。引数はpkgKeyの集合。 */
+    void setHidden(Set<String> pkgKeys) {
+        // 非表示は確実に残すためcommitで書き込む
+        p.edit().putStringSet("hidden", new HashSet<>(pkgKeys)).commit();
+        for (Iterator<Item> it = items.iterator(); it.hasNext(); ) {
+            Item i = it.next();
+            if (i.type.equals(APP) && pkgKeys.contains(pkgKey(i.key))) it.remove();
+            else if (i.type.equals(FOLDER)) {
+                for (Iterator<String> c = i.children.iterator(); c.hasNext(); ) {
+                    if (pkgKeys.contains(pkgKey(c.next()))) c.remove();
+                }
+            }
+        }
+        save();
+    }
+
+    void hide(String key) {
+        Set<String> h = hidden();
+        h.add(pkgKey(key));
+        setHidden(h);
+    }
+
+    void setAllowed(Set<String> pkgKeys) {
+        p.edit().putStringSet("allowed", new HashSet<>(pkgKeys)).apply();
+        revision++;
+    }
+
+    boolean visibleInDrawer(String key) {
+        return !isHidden(key) && (!allowMode() || allowed().contains(pkgKey(key)));
+    }
+
+    // ---- 名前の変更 ----
+    String customLabel(String key) { return p.getString("label:" + key, null); }
+    void setCustomLabel(String key, String v) {
+        if (v == null || v.trim().isEmpty()) p.edit().remove("label:" + key).apply();
+        else p.edit().putString("label:" + key, v.trim()).apply();
+        revision++;
+    }
+
+    // ---- PIN ----
+    boolean hasPin() { return p.contains("pinHash"); }
+
+    void setPin(String pin) {
+        if (pin == null) {
+            p.edit().remove("pinHash").remove("pinSalt").apply();
+        } else {
+            String salt = newUid();
+            p.edit().putString("pinSalt", salt).putString("pinHash", hash(salt, pin)).apply();
+        }
+        revision++;
+    }
+
+    boolean checkPin(String pin) {
+        return hash(p.getString("pinSalt", ""), pin).equals(p.getString("pinHash", null));
+    }
+
+    private static String hash(String salt, String pin) {
+        try {
+            byte[] d = (salt + pin).getBytes("UTF-8");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (int n = 0; n < 5000; n++) d = md.digest(d);
+            StringBuilder b = new StringBuilder();
+            for (byte x : d) b.append(String.format("%02x", x & 0xff));
+            return b.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // ---- 配置の計算 ----
+    boolean isFree(int page, int x, int y, int w, int h, Item ignore) {
+        if (x < 0 || y < 0 || x + w > cols() || y + h > rows()) return false;
+        for (Item i : items) {
+            if (i != ignore && i.page == page
+                    && x < i.x + i.w && i.x < x + w && y < i.y + i.h && i.y < y + h) return false;
+        }
+        return true;
+    }
+
+    /** 指定ページから空きを探して置く。無ければページを増やす。 */
+    void placeFree(Item item, int fromPage) {
+        item.w = Math.min(item.w, cols());
+        item.h = Math.min(item.h, rows());
+        for (int page = fromPage; ; page++) {
+            for (int y = 0; y + item.h <= rows(); y++) {
+                for (int x = 0; x + item.w <= cols(); x++) {
+                    if (isFree(page, x, y, item.w, item.h, item)) {
+                        item.page = page;
+                        item.x = x;
+                        item.y = y;
+                        if (page >= pages()) put("pages", page + 1);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /** グリッド数の変更。はみ出した項目や重なる項目は空きへ移す。 */
+    void setGrid(int cols, int rows) {
+        put("cols", cols);
+        put("rows", rows);
+        List<Item> all = new ArrayList<>(items);
+        items.clear();
+        List<Item> moved = new ArrayList<>();
+        for (Item i : all) {
+            i.w = Math.min(i.w, cols);
+            i.h = Math.min(i.h, rows);
+            if (isFree(i.page, i.x, i.y, i.w, i.h, i)) items.add(i);
+            else moved.add(i);
+        }
+        for (Item i : moved) {
+            placeFree(i, i.page);
+            items.add(i);
+        }
+        save();
+    }
+}
