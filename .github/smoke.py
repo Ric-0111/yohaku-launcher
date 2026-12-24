@@ -95,6 +95,8 @@ def expect(cond, msg):
         raise AssertionError(msg + f" / screen: {texts()}")
 
 EMPTY = (540, 1350)
+# ウィジェットや時計を置いた後でも空いている場所
+FREE = (540, 1900)
 
 def s_home():
     expect(find("アプリ") and find("設定"), "home buttons")
@@ -139,7 +141,7 @@ def s_settings():
     tap("PINロック"); tap("設定する")
     sh("input text 2580"); tap("OK")
     sh("input text 2580"); tap("OK")
-    home(); hold(EMPTY); tap("設定", 3); shot("pin-from-home-menu")
+    home(); hold(FREE); tap("設定", 3); shot("pin-from-home-menu")
     expect(find("PINを入力"), "PIN asked from home menu")
     sh("input text 1111"); tap("OK")
     expect(not find("アプリの表示・非表示"), "wrong PIN keeps settings closed")
@@ -147,7 +149,7 @@ def s_settings():
     expect(find("PINを入力"), "PIN asked from settings button")
     home(); tap("アプリ", 3); tap("設定", 3)
     expect(find("PINを入力"), "PIN asked from drawer gear")
-    home(); hold(EMPTY); tap("設定", 3)
+    home(); hold(FREE); tap("設定", 3)
     sh("input text 2580"); tap("OK", 3)
     expect(find("アプリの表示・非表示"), "right PIN opens settings")
     tap("PINロック"); sh("input text 2580"); tap("OK"); tap("解除する")
@@ -265,7 +267,7 @@ def s_fine_grid():
     expect(find("Contacts"), "app placed on fine grid")
 
 def s_popup_home():
-    hold(EMPTY); tap("アプリを置く"); tap("Files", 3)
+    hold(FREE); tap("アプリを置く"); tap("Files", 3)
     p = find("Files")
     hold(p); shot("app-popup-home")
     only_popup("home")
@@ -307,7 +309,7 @@ def s_folder_drag():
     home(); tap("フォルダ", 3)
     a, b = find("Clock"), find("Contacts")
     expect(b[0] < a[0], "order saved")
-    out = (810, 1900)
+    out = FREE
     lift_and_move(a, out); touch("UP", out, 3); shot("taken-out")
     c = find("Clock")
     expect(c and c[1] > 1600 and not find("編集"), f"taken out to home {c}")

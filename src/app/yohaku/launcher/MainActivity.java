@@ -887,7 +887,9 @@ public class MainActivity extends Base implements Workspace.Listener {
         closeFolder();
         f.children.remove(key);
         int[] cell = workspace.cellAt(rawX, rawY);
-        place(newItem(Store.APP, key, ""), cell[0], cell[1]);
+        // アイコンが指の位置を中心にして置かれるようにする
+        int[] span = Ui.iconSpan(this);
+        place(newItem(Store.APP, key, ""), cell[0] - span[0] / 2, cell[1] - span[1] / 2);
     }
 
     /** 表示していないアプリの位置は変えずに、見えている順番を保存する */
