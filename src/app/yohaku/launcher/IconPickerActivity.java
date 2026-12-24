@@ -27,6 +27,9 @@ public class IconPickerActivity extends Base implements Ui.Light {
             {0xFFD9D5CB, 0xFF3A3A38}, {0xFFD9593F, 0xFFFFF6EE}, {0xFF2F4A6D, 0xFFE9F0FA},
             {0xFF3F5E4A, 0xFFEAF4EA}, {0xFF6B4E71, 0xFFF6ECF8}, {0xFFE8C9B8, 0xFF5A2E20},
             {0xFFBFD3C6, 0xFF1F3D2C}, {0xFFBCCBE0, 0xFF1D2E4A}, {0xFFEBD48A, 0xFF4A3A05}};
+    /** 「線だけ」の形で選ぶ線の色。丸に出ている色がそのまま線になる。 */
+    private static final int[] LINES = {0xFFF1EDE3, 0xFF121212, 0xFF9A968D, 0xFFD9593F, 0xFFE8A33D,
+            0xFFF2D55C, 0xFF8CBF6A, 0xFF4FB3A9, 0xFF5B9BE6, 0xFF2F4A6D, 0xFF9C85D6, 0xFFE48BB0};
     private static final String[] SHAPES = {"角丸", "丸", "四角", "線だけ"};
 
     private String key;
@@ -63,6 +66,11 @@ public class IconPickerActivity extends Base implements Ui.Light {
             });
         }
         root.addView(actions);
+        if (store.flag("gray", false)) {
+            TextView note = Ui.text(this, "「アイコンを白黒に」がオンなので、ホームでは色が付きません(設定でオフにできます)", 12, Ui.ACCENT);
+            note.setPadding(pad, 0, pad, pad / 2);
+            root.addView(note);
+        }
 
         shapes = new LinearLayout(this);
         shapes.setPadding(pad, pad / 2, pad, pad / 2);
@@ -86,7 +94,7 @@ public class IconPickerActivity extends Base implements Ui.Light {
                 ImageView image = new ImageView(IconPickerActivity.this);
                 image.setImageDrawable(new BitmapDrawable(getResources(), render(n, 128)));
                 int size = Ui.dp(IconPickerActivity.this, 52);
-                if (shape == 3) image.setBackground(Ui.round(IconPickerActivity.this, 0xFF55554F, 14));
+                if (shape == 3) image.setBackground(Ui.round(IconPickerActivity.this, 0xFF85857F, 14));
                 cell.addView(image, new LinearLayout.LayoutParams(size, size));
                 TextView name = Ui.text(IconPickerActivity.this, (String) PresetIcons.ALL[n][1], 11, Ui.L_SUB);
                 name.setGravity(Gravity.CENTER);
@@ -123,9 +131,7 @@ public class IconPickerActivity extends Base implements Ui.Light {
         else if (shape == 1) c.drawCircle(size / 2f, size / 2f, size / 2f, p);
         else if (shape == 2) c.drawRect(0, 0, size, size, p);
         Drawable d = getDrawable((Integer) PresetIcons.ALL[index][0]).mutate();
-        // 線だけのときは背景色を線に使う。暗い色は壁紙で見えにくいので明るい側にする
-        boolean dark = android.graphics.Color.luminance(THEMES[theme][0]) < 0.06f;
-        d.setTint(THEMES[theme][plain && !dark ? 0 : 1]);
+        d.setTint(plain ? LINES[theme] : THEMES[theme][1]);
         int inset = plain ? size / 12 : size / 5;
         d.setBounds(inset, inset, size - inset, size - inset);
         d.draw(c);
@@ -157,7 +163,7 @@ public class IconPickerActivity extends Base implements Ui.Light {
         for (int n = 0; n < THEMES.length; n++) {
             final int index = n;
             View t = new View(this);
-            android.graphics.drawable.GradientDrawable g = Ui.round(this, THEMES[n][0], 20);
+            android.graphics.drawable.GradientDrawable g = Ui.round(this, shape == 3 ? LINES[n] : THEMES[n][0], 20);
             g.setStroke(Ui.dp(this, n == theme ? 4 : 1), n == theme ? Ui.ACCENT : 0x30000000);
             t.setBackground(g);
             t.setContentDescription("色 " + (n + 1));

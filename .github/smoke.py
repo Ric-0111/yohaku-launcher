@@ -193,6 +193,37 @@ def s_grid_edit():
 def s_grid():
     tap("設定", 3); sh("input swipe 540 1900 540 500 300"); time.sleep(2); shot("settings-look")
 
+def drawer_names():
+    ys = []
+    for n in nodes():
+        d = n.get("content-desc") or ""
+        if d.endswith(" を移動"):
+            ys.append((int(re.findall(r"\d+", n.get("bounds"))[1]), d[:-4]))
+    return [name for _, name in sorted(ys)]
+
+def s_sort():
+    tap("アプリ", 3); tap("並び替え")
+    before = drawer_names()
+    expect(len(before) > 4, f"sort list: {before}")
+    a = find(before[0] + " を移動"); b = find(before[3] + " を移動")
+    sh(f"input swipe {a[0]} {a[1]} {b[0]} {b[1]} 1200"); time.sleep(2)
+    after = drawer_names(); shot("sorting")
+    expect(after[3] == before[0] and after[0] == before[1], f"moved: {before} -> {after}")
+    tap("完了")
+    ys = [find(n) for n in after[:4]]
+    expect(all(ys) and [p[1] for p in ys] == sorted(p[1] for p in ys), f"drawer keeps order: {after[:4]} {ys}")
+    shot("sorted-drawer")
+    tap("並び替え"); expect(drawer_names() == after, "order saved")
+    tap("名前順に戻す"); tap("戻す")
+    expect(drawer_names() == before, "back to name order")
+
+def s_line_icon():
+    hold(find("設定")); tap("アイコンを変更", 3)
+    tap("線だけ"); tap("色 4"); shot("line-red-picker")
+    tap("電話", 3); shot("line-red-home")
+    hold(find("設定")); tap("アイコンを変更", 3)
+    tap("色 2"); shot("line-black-picker")
+
 def s_fine_grid():
     hold((945, 1750)); tap("グリッドとアイコンの大きさを調整", 3)
     for n in (0, 1):
@@ -214,6 +245,7 @@ try:
                      ("widget", s_widget), ("home only", s_home_only), ("clock", s_clock),
                      ("resize", s_resize), ("widget frame", s_widget_frame),
                      ("grid edit", s_grid_edit), ("PIN", s_settings), ("settings", s_grid),
+                     ("sort", s_sort), ("line icon color", s_line_icon),
                      ("fine grid", s_fine_grid)]:
         step(name, fn)
 finally:

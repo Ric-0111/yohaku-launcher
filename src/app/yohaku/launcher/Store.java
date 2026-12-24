@@ -228,6 +228,24 @@ final class Store {
         return visibility(key) == SHOW && (!allowMode() || allowed().contains(pkgKey(key)));
     }
 
+    // ---- アプリ一覧の並び順(空なら名前順) ----
+    List<String> order() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(p.getString("order", "[]"));
+            for (int n = 0; n < a.length(); n++) out.add(a.optString(n));
+        } catch (JSONException e) {
+            // 読めなければ名前順
+        }
+        return out;
+    }
+
+    void setOrder(List<String> keys) {
+        if (keys.isEmpty()) p.edit().remove("order").apply();
+        else p.edit().putString("order", new JSONArray(keys).toString()).apply();
+        revision++;
+    }
+
     // ---- 名前の変更 ----
     String customLabel(String key) { return p.getString("label:" + key, null); }
     void setCustomLabel(String key, String v) {

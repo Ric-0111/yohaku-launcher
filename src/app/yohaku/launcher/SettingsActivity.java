@@ -89,13 +89,18 @@ public class SettingsActivity extends Base implements Ui.Light {
                     }); }
                 });
             }
-            row(R.drawable.pi_menu, "並べ方", null, Ui.choices(this, new String[]{"リスト", "アイコン"},
+            row(R.drawable.pi_menu, "表示の形", null, Ui.choices(this, new String[]{"リスト", "アイコン"},
                     store.flag("drawerGrid", false) ? 1 : 0, new Ui.Pick() {
                         @Override public void picked(int i) {
                             store.put("drawerGrid", i == 1);
                             refresh();
                         }
                     }));
+            link(R.drawable.ui_sort, "並び順を変える", store.order().isEmpty() ? "名前順" : "自分で並べた順", new Runnable() {
+                @Override public void run() {
+                    startActivity(new Intent(SettingsActivity.this, DrawerActivity.class).putExtra("sort", true));
+                }
+            });
             toggle(R.drawable.ui_keyboard, "開いたらキーボードを出す", null, "keyboard", false, false);
             toggle(R.drawable.pi_bolt, "検索結果が1件なら起動", null, "autoOpen", false, false);
         }
