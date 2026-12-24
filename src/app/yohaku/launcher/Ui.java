@@ -179,7 +179,7 @@ final class Ui {
 
     interface Text { void done(String value); }
 
-    static void prompt(Activity a, String title, String initial, int inputType, final Text cb) {
+    static AlertDialog prompt(Activity a, String title, String initial, int inputType, final Text cb) {
         final EditText e = new EditText(a);
         e.setInputType(inputType);
         e.setText(initial);
@@ -197,11 +197,19 @@ final class Ui {
         d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         d.show();
         e.requestFocus();
+        return d;
     }
 
     private static final int PIN_TYPE = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD;
     private static int failures;
     private static long lockedUntil;
+    private static AlertDialog pinDialog;
+
+    /** ホームボタンを押したときは入力欄を残さない */
+    static void closePin() {
+        if (pinDialog != null && pinDialog.isShowing()) pinDialog.dismiss();
+        pinDialog = null;
+    }
 
     /** PIN設定済みなら確認してから実行する。 */
     static void withPin(final Activity a, final Runnable r) {
@@ -214,7 +222,8 @@ final class Ui {
             Toast.makeText(a, "しばらく待ってから入力してください", Toast.LENGTH_SHORT).show();
             return;
         }
-        prompt(a, "PINを入力", "", PIN_TYPE, new Text() {
+        closePin();
+        pinDialog = prompt(a, "PINを入力", "", PIN_TYPE, new Text() {
             @Override public void done(String v) {
                 if (s.checkPin(v)) {
                     failures = 0;

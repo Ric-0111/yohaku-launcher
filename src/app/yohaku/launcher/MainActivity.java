@@ -127,6 +127,7 @@ public class MainActivity extends Base implements Workspace.Listener {
     @Override
     protected void onStop() {
         host.stopListening();
+        Ui.closePin();
         closePopup();
         closeFolder();
         endResize();
@@ -155,6 +156,7 @@ public class MainActivity extends Base implements Workspace.Listener {
         // ホーム画面でホームボタンを押したら最初のページへ
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())) {
+            Ui.closePin();
             closePopup();
             closeFolder();
             endGridEdit(false);
