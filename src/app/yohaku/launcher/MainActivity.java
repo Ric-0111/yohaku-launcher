@@ -209,7 +209,7 @@ public class MainActivity extends Base implements Workspace.Listener {
         Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xB0121212);
+        p.setColor(0x99505050);
         c.drawCircle(96, 96, 90, p);
         p.setColor(Ui.FG);
         p.setTextSize(96);
@@ -223,7 +223,7 @@ public class MainActivity extends Base implements Workspace.Listener {
         Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xB0121212);
+        p.setColor(0x99505050);
         c.drawRoundRect(0, 0, 192, 192, 48, 48, p);
         int n = 0;
         for (String key : i.children) {
