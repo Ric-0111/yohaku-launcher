@@ -1,8 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#F1EDE3" android:strokeWidth="6" android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M68.5,33.3 A25,25 0 1,0 78.5,49.7" />
-    <path android:fillColor="#D9593F" android:pathData="M75,34 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <!-- 元画像(1254px)の座標で描き、表示範囲の72dpに合わせる -->
+    <group android:scaleX="0.057416" android:scaleY="0.057416"
+        android:translateX="18" android:translateY="18">
+        <path android:fillColor="#222222"
+            android:pathData="M369,470 C369,452 381,437 398,431 L432,418.5 C447,413 462.5,423 462.5,439 L462.5,815 C462.5,831 447,841 432,835.5 L398,822.5 C381,816 369,801 369,783 Z" />
+        <path android:fillColor="#222222"
+            android:pathData="M545,370.5 L833,275 C859,267 885,285 885,313 L885,942 C885,970 859,987 833,979.5 L545,884.5 C529,879 519.5,867 519.5,849 L519.5,405 C519.5,388 529,376 545,370.5 Z" />
+    </group>
 </vector>
