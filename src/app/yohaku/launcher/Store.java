@@ -77,6 +77,7 @@ final class Store {
             addDefault(BUTTON, "drawer", "アプリ", 0, 5, 1, 1);
             addDefault(BUTTON, "settings", "設定", 3, 5, 1, 1);
             save();
+            p.edit().putBoolean("oneCellIcons", true).apply();
         } else {
             try {
                 JSONArray a = new JSONArray(json);
@@ -85,7 +86,26 @@ final class Store {
                 // 壊れた配置は空として扱う(非表示の設定は別キーなので残る)
                 items.clear();
             }
+            fitIconsToCell();
         }
+    }
+
+    /** アプリ・フォルダ・ボタン(時計を除く)。 */
+    static boolean isIcon(Item i) {
+        return !i.type.equals(WIDGET) && !(i.type.equals(BUTTON) && i.key.equals("clock"));
+    }
+
+    /**
+     * 1.5.0までは細かいグリッドでアイコンが2マスになり、マスの線の上に表示されたので、一度だけ1マスに直す。
+     * フォルダとボタンは、手で3マス以上に広げたものは残す。
+     */
+    private void fitIconsToCell() {
+        if (p.getBoolean("oneCellIcons", false)) return;
+        for (Item i : items) {
+            if (isIcon(i) && (i.type.equals(APP) || (i.w <= 2 && i.h <= 2))) i.w = i.h = 1;
+        }
+        save();
+        p.edit().putBoolean("oneCellIcons", true).apply();
     }
 
     private void addDefault(String type, String key, String label, int x, int y, int w, int h) {
@@ -318,6 +338,12 @@ final class Store {
         // 見た目の位置がなるべく変わらないよう、マスの境界を新しいグリッドへ換算する
         int oldCols = cols(), oldRows = rows();
         for (Item i : items) {
+            if (isIcon(i) && i.w == 1 && i.h == 1) {
+                // 1マスのアイコンは1マスのまま、中心の位置を合わせる
+                i.x = (2 * i.x + 1) * cols / (2 * oldCols);
+                i.y = (2 * i.y + 1) * rows / (2 * oldRows);
+                continue;
+            }
             int right = (i.x + i.w) * cols / oldCols, bottom = (i.y + i.h) * rows / oldRows;
             i.x = i.x * cols / oldCols;
             i.y = i.y * rows / oldRows;

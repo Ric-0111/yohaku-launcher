@@ -44,16 +44,6 @@ final class Ui {
         return v;
     }
 
-    /** ホームの項目が占めるマス数。アイコンが入る大きさにする。戻り値は {横, 縦}。 */
-    static int[] iconSpan(Context c) {
-        Store s = Store.get(c);
-        int[] cell = cellSize(c);
-        int needW = dp(c, s.iconSize() + 4);
-        int needH = dp(c, s.iconSize() + (s.flag("labels", true) ? 20 : 4));
-        return new int[]{Math.max(1, Math.min(s.cols(), (needW + cell[0] - 1) / cell[0])),
-                Math.max(1, Math.min(s.rows(), (needH + cell[1] - 1) / cell[1]))};
-    }
-
     /** ホームの1マスの大きさ(px) */
     static int[] cellSize(Context c) {
         Store s = Store.get(c);
@@ -144,6 +134,8 @@ final class Ui {
             t.setPadding(dp(c, 2), dp(c, 3), dp(c, 2), 0);
             if (shadow) t.setShadowLayer(6, 0, 1, Color.BLACK);
             box.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            box.setContentDescription(label);
         }
         return box;
     }
