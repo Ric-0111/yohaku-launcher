@@ -1,0 +1,23 @@
+PASS home
+PASS place app
+PASS folder
+PASS drag
+PASS drawer
+PASS hide app
+PASS item menu
+PASS widget
+PASS home only
+PASS clock
+PASS resize
+PASS widget frame
+PASS grid edit
+PASS PIN
+PASS settings
+PASS sort
+PASS line icon color
+PASS home popup
+PASS drawer drag
+PASS folder drag
+PASS fine grid
+
+--- crash log ---
